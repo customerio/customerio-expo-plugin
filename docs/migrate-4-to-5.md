@@ -1,0 +1,109 @@
+# Migrating from customerio-expo-plugin 4.x to 5.0
+
+Version 5.0 works with customerio-reactnative 8.0, which gets the native Customer.io iOS SDK
+(customerio-ios) from its Swift package instead of from CocoaPods pods. Your app keeps building with
+CocoaPods, on EAS Build too. Android, the JavaScript API and the plugin options don't change.
+
+## What changed
+
+- **Needs customerio-reactnative 8.0 or later.** CocoaPods' central repository (trunk) stops accepting
+  new versions on December 2, 2026, so new customerio-ios versions can't be published there.
+  customerio-reactnative 7.4.0 with plugin 4.6.0 ships customerio-ios 5.3.1, the last version on trunk.
+  Prebuild stops with a message if an older customerio-reactnative is installed.
+- **No Customer.io pod is installed.** The plugin no longer writes pod lines. React Native's
+  autolinking adds the customerio-reactnative pod, and that pod adds customerio-ios as a Swift package.
+- **Optional iOS modules are Podfile switches.** The plugin writes this block at the top of
+  `ios/Podfile`, from your `location`, `geofence` and Live Notifications settings:
+
+  ```ruby
+  # --- CustomerIO Module Switches START ---
+  # Read by the customerio-reactnative podspec to choose the Customer.io iOS modules it links.
+  $customerio_location_enabled = true
+  $customerio_geofence_enabled = true
+  $customerio_live_activities_enabled = true
+  # --- CustomerIO Module Switches END ---
+  ```
+
+- **The extensions link customerio-ios as a Swift package.** The Notification Service Extension
+  (rich push) and the Live Activity widget get `https://github.com/customerio/customerio-ios.git` in
+  the app's Xcode project, at the exact version customerio-reactnative builds against (its
+  `cioNativeiOSSdkVersion`). The app's pod and the extensions resolve to one copy of customerio-ios.
+- **FCM apps get Firebase from its Swift package.** Unless you set
+  `ios.pushNotification.useFirebaseFromApp`, the plugin adds FirebaseMessaging from
+  `https://github.com/firebase/firebase-ios-sdk.git` (8.7.0 up to, not including, 14.0.0, the range 4.x
+  allowed) to the app target, in place of the Firebase pods 4.x installed.
+
+## Upgrade an app that doesn't commit `ios/`
+
+This is the default Expo setup: EAS Build runs prebuild for you.
+
+```bash
+npm install customerio-expo-plugin@^5 customerio-reactnative@^8
+```
+
+Build as usual. To build locally, regenerate the iOS project first:
+
+```bash
+npx expo prebuild --clean --platform ios
+```
+
+## Upgrade an app that commits `ios/`
+
+EAS Build skips prebuild when `ios/` is in your repository, so the plugin can't update the project
+during the build. Run it on your machine and commit the result.
+
+1. Update the packages:
+
+   ```bash
+   npm install customerio-expo-plugin@^5 customerio-reactnative@^8
+   ```
+
+2. Update the iOS project in place, keeping your own changes to it:
+
+   ```bash
+   npx expo prebuild --no-clean --platform ios
+   ```
+
+   From Expo SDK 58, a plain `npx expo prebuild` deletes and recreates `ios/`. Use `--no-clean` to
+   update the existing project, or `--clean` if `ios/` has no changes of your own.
+
+3. Install pods:
+
+   ```bash
+   cd ios && pod install
+   ```
+
+   CocoaPods removes the old Customer.io and Firebase pods and the pod setup it had added to the
+   extension targets.
+
+4. Check the result:
+   - `ios/Podfile` has the module switches block and no `pod 'customerio-reactnative...'` or
+     `pod 'CustomerIO...'` lines.
+   - `ios/Podfile.lock` lists no `CustomerIO`, `CioFirebaseWrapper` or `customerio-reactnative-richpush`
+     pods.
+   - In Xcode, Package Dependencies shows customerio-ios, and the NotificationService and
+     CIOLiveActivityWidget targets list its products under Frameworks and Libraries.
+
+5. Build once, so Xcode resolves the Swift packages and writes
+   `ios/<YourApp>.xcworkspace/xcshareddata/swiftpm/Package.resolved`.
+
+6. Commit `ios/`: the Podfile, Podfile.lock, `project.pbxproj` and `Package.resolved` all changed.
+
+### Every later customerio-reactnative update
+
+The extensions ask for one exact customerio-ios version, written into `project.pbxproj` by prebuild.
+After each customerio-reactnative update, repeat steps 2 to 6. Running only `pod install` moves the
+app's pod to the new customerio-ios version while the extensions still ask for the old one, and Xcode
+stops with:
+
+```
+Dependencies could not be resolved because root depends on 'customerio-ios' 5.3.2 and root depends on 'customerio-ios' 5.3.1.
+```
+
+Running prebuild again fixes it.
+
+## Troubleshooting
+
+- **`needs customerio-reactnative 8.0.0 or later`**: update customerio-reactnative, or keep plugin 4.x.
+- **`Found # --- CustomerIO ... START --- without ... END`**: a Customer.io block in `ios/Podfile` was
+  edited by hand. Delete what's left of it and run prebuild again.

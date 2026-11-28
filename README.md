@@ -18,6 +18,8 @@ After you add the plugin to your project, you'll need to install our React Nativ
 
 You'll find our [complete SDK documentation at https://customer.io/docs/sdk/expo](https://customer.io/docs/sdk/expo/).
 
+Upgrading from 4.x? Version 5.0 installs the Customer.io iOS SDK from its Swift package instead of CocoaPods pods. See [Migrating from 4.x to 5.0](docs/migrate-4-to-5.md), which has extra steps for apps that commit their `ios/` folder.
+
 ## Visual notification inbox accessibility labels
 
 The SDK ships no text of its own in the visual notification inbox — the empty state is an icon and the loading state is a spinner — so accessibility labels are the one place a string is still needed. Apps supply their own through `inApp.notificationInboxAccessibilityLabels` when they call `CustomerIO.initialize()` from JavaScript:
