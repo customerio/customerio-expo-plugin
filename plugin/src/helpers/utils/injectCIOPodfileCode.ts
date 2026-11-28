@@ -1,10 +1,9 @@
 import { logger } from '../../utils/logger';
 
 /**
- * The optional Customer.io iOS modules the app links. customerio-reactnative's podspec reads them
- * from Podfile globals; with none set it falls back to the app's android/gradle.properties, which an
- * iOS-only prebuild doesn't have and which has no Live Activities key. So the plugin always writes
- * all three.
+ * The Customer.io iOS modules the app links. customerio-reactnative's podspec reads them from Podfile
+ * globals; with none set it falls back to the app's android/gradle.properties, which an iOS-only
+ * prebuild doesn't have and which has no Live Activities key. So the plugin always writes all four.
  */
 export type CioModuleSwitches = {
   locationEnabled: boolean;
@@ -16,9 +15,12 @@ export type CioModuleSwitches = {
 };
 
 /**
- * `fcm-core` is FCM without Firebase of the SDK's own, for apps that set `useFirebaseFromApp`.
+ * The podspec's providers are `apn`, `fcm` (FCM, plus firebase-ios-sdk's FirebaseMessaging) and
+ * `fcm-core` (FCM, using the app's FirebaseMessaging). The plugin only writes `apn` and `fcm-core`: for
+ * FCM the app always brings Firebase itself, either from the plugin's own link in the app project or
+ * through `useFirebaseFromApp`, so the pod must not add a second copy.
  */
-export type CioPushProvider = 'apn' | 'fcm' | 'fcm-core';
+export type CioPushProvider = 'apn' | 'fcm-core';
 
 // The Podfile global the customerio-reactnative podspec reads to pick the push module.
 export const PUSH_PROVIDER_GLOBAL = '$customerio_push_provider';
@@ -45,10 +47,10 @@ export function buildModuleSwitchesBlock(switches: CioModuleSwitches): string {
   return [
     SWITCHES_BLOCK_START,
     '# Read by the customerio-reactnative podspec to choose the Customer.io iOS modules it links.',
+    `${PUSH_PROVIDER_GLOBAL} = ${switches.pushProvider ? `'${switches.pushProvider}'` : 'nil'}`,
     `$customerio_location_enabled = ${switches.locationEnabled || switches.geofenceEnabled}`,
     `$customerio_geofence_enabled = ${switches.geofenceEnabled}`,
     `$customerio_live_activities_enabled = ${switches.liveActivitiesEnabled}`,
-    ...(switches.pushProvider ? [`${PUSH_PROVIDER_GLOBAL} = '${switches.pushProvider}'`] : []),
     SWITCHES_BLOCK_END,
   ].join('\n');
 }

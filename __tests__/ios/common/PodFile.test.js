@@ -14,10 +14,12 @@ test("Plugin writes the module switches before the targets and adds no Customer.
     expect(content).toContain("$customerio_location_enabled = true");
     expect(content).toContain("$customerio_geofence_enabled = true");
     expect(content).toContain("$customerio_live_activities_enabled = true");
-    // The push module the app links, from the configured provider (the test app has no useFirebaseFromApp).
+    // The push module the app links: fcm-core for FCM, since the app brings Firebase (here the plugin's
+    // own link in the app project), so the pod adds none.
     const appJson = require(path.join(testProjectPath, "app.json"));
     const plugin = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === "customerio-expo-plugin")[1];
-    expect(content).toContain(`$customerio_push_provider = '${plugin.ios.pushNotification.provider}'`);
+    const expected = plugin.ios.pushNotification.provider === "fcm" ? "fcm-core" : "apn";
+    expect(content).toContain(`$customerio_push_provider = '${expected}'`);
     expect(content.indexOf("# --- CustomerIO Module Switches END ---")).toBeLessThan(
         content.indexOf("prepare_react_native_project!")
     );

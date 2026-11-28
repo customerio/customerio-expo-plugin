@@ -1,13 +1,19 @@
 import { applyCioPodfileChanges } from '../../../plugin/src/helpers/utils/injectCIOPodfileCode';
 import { logger } from '../../../plugin/src/utils/logger';
 
-jest.mock('../../../plugin/src/utils/logger', () => ({ logger: { warn: jest.fn() } }));
+jest.mock('../../../plugin/src/utils/logger', () => ({
+  logger: { warn: jest.fn() },
+}));
 
-const OFF = { locationEnabled: false, geofenceEnabled: false, liveActivitiesEnabled: false };
+const OFF = {
+  locationEnabled: false,
+  geofenceEnabled: false,
+  liveActivitiesEnabled: false,
+};
 
 // The shape of Expo's template Podfile, cut down to the lines the transform cares about.
 const expoPodfile = [
-  "require File.join(File.dirname(`node --print \"require.resolve('expo/package.json')\"`), \"scripts/autolinking\")",
+  'require File.join(File.dirname(`node --print "require.resolve(\'expo/package.json\')"`), "scripts/autolinking")',
   '',
   "platform :ios, '16.4'",
   '',
@@ -30,29 +36,31 @@ const expoPodfile = [
 // What customerio-expo-plugin 4.x left in that Podfile: the app target's subspec line before
 // post_install, then the widget and notification extension targets appended at the end. The
 // notification block was appended without a trailing newline.
-const podfileFrom4x = expoPodfile.replace(
-  '  post_install do |installer|',
-  [
-    '# --- CustomerIO Host App START ---',
-    "  pod 'customerio-reactnative', :subspecs => ['fcm', 'geofence', 'liveactivities'], :path => '../node_modules/customerio-reactnative'",
-    '# --- CustomerIO Host App END ---',
+const podfileFrom4x =
+  expoPodfile.replace(
     '  post_install do |installer|',
-  ].join('\n')
-) + [
-  '# --- CustomerIO Live Activity START ---',
-  "target 'CIOLiveActivityWidget' do",
-  '  use_frameworks! :linkage => :static',
-  "  pod 'CustomerIOLiveActivitiesTemplates'",
-  "  pod 'CustomerIOLiveActivitiesAttributes'",
-  'end',
-  '# --- CustomerIO Live Activity END ---',
-  '# --- CustomerIO Notification START ---',
-  "target 'NotificationService' do",
-  '  use_frameworks! :linkage => :static',
-  "  pod 'customerio-reactnative-richpush/fcm', :path => '../node_modules/customerio-reactnative'",
-  'end',
-  '# --- CustomerIO Notification END ---',
-].join('\n');
+    [
+      '# --- CustomerIO Host App START ---',
+      "  pod 'customerio-reactnative', :subspecs => ['fcm', 'geofence', 'liveactivities'], :path => '../node_modules/customerio-reactnative'",
+      '# --- CustomerIO Host App END ---',
+      '  post_install do |installer|',
+    ].join('\n')
+  ) +
+  [
+    '# --- CustomerIO Live Activity START ---',
+    "target 'CIOLiveActivityWidget' do",
+    '  use_frameworks! :linkage => :static',
+    "  pod 'CustomerIOLiveActivitiesTemplates'",
+    "  pod 'CustomerIOLiveActivitiesAttributes'",
+    'end',
+    '# --- CustomerIO Live Activity END ---',
+    '# --- CustomerIO Notification START ---',
+    "target 'NotificationService' do",
+    '  use_frameworks! :linkage => :static',
+    "  pod 'customerio-reactnative-richpush/fcm', :path => '../node_modules/customerio-reactnative'",
+    'end',
+    '# --- CustomerIO Notification END ---',
+  ].join('\n');
 
 describe('ios scenarios — applyCioPodfileChanges', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -65,6 +73,7 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
 
       # --- CustomerIO Module Switches START ---
       # Read by the customerio-reactnative podspec to choose the Customer.io iOS modules it links.
+      $customerio_push_provider = nil
       $customerio_location_enabled = false
       $customerio_geofence_enabled = false
       $customerio_live_activities_enabled = false
@@ -87,25 +96,39 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
     `);
   });
 
-  it.each(['apn', 'fcm', 'fcm-core'] as const)('writes the push provider %s with the switches', (pushProvider) => {
-    const next = applyCioPodfileChanges(expoPodfile, { ...OFF, pushProvider });
+  it.each(['apn', 'fcm-core'] as const)(
+    'writes the push provider %s with the switches',
+    (pushProvider) => {
+      const next = applyCioPodfileChanges(expoPodfile, {
+        ...OFF,
+        pushProvider,
+      });
 
-    expect(next).toContain(
-      `$customerio_live_activities_enabled = false\n$customerio_push_provider = '${pushProvider}'\n# --- CustomerIO Module Switches END ---`
-    );
-  });
+      expect(next).toContain(
+        `choose the Customer.io iOS modules it links.\n$customerio_push_provider = '${pushProvider}'\n$customerio_location_enabled = false`
+      );
+    }
+  );
 
-  it('writes no push provider without push, and drops one an earlier prebuild wrote', () => {
-    const withPush = applyCioPodfileChanges(expoPodfile, { ...OFF, pushProvider: 'fcm' });
+  // Setting any of the globals turns off the podspec's gradle.properties fallback, so all four are
+  // always written; nil is no push provider.
+  it('writes the push provider as nil without push, replacing one an earlier prebuild wrote', () => {
+    const withPush = applyCioPodfileChanges(expoPodfile, {
+      ...OFF,
+      pushProvider: 'fcm-core',
+    });
 
     const next = applyCioPodfileChanges(withPush, OFF);
 
-    expect(next).not.toContain('$customerio_push_provider');
+    expect(next).toContain('$customerio_push_provider = nil\n');
     expect(next).toBe(applyCioPodfileChanges(expoPodfile, OFF));
   });
 
   it('turns location on with geofence, since geofence needs the Location module', () => {
-    const next = applyCioPodfileChanges(expoPodfile, { ...OFF, geofenceEnabled: true });
+    const next = applyCioPodfileChanges(expoPodfile, {
+      ...OFF,
+      geofenceEnabled: true,
+    });
 
     expect(next).toContain('$customerio_location_enabled = true');
     expect(next).toContain('$customerio_geofence_enabled = true');
@@ -122,22 +145,33 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
 
     expect(changed).toBe(
       first
-        .replace('$customerio_location_enabled = false', '$customerio_location_enabled = true')
+        .replace(
+          '$customerio_location_enabled = false',
+          '$customerio_location_enabled = true'
+        )
         .replace(
           '$customerio_live_activities_enabled = false',
           '$customerio_live_activities_enabled = true'
         )
     );
-    expect(applyCioPodfileChanges(changed, {
-      locationEnabled: true,
-      geofenceEnabled: false,
-      liveActivitiesEnabled: true,
-    })).toBe(changed);
-    expect((changed.match(/CustomerIO Module Switches START/g) ?? []).length).toBe(1);
+    expect(
+      applyCioPodfileChanges(changed, {
+        locationEnabled: true,
+        geofenceEnabled: false,
+        liveActivitiesEnabled: true,
+      })
+    ).toBe(changed);
+    expect(
+      (changed.match(/CustomerIO Module Switches START/g) ?? []).length
+    ).toBe(1);
   });
 
   it('removes every block plugin 4.x wrote and leaves the rest of the Podfile as it was', () => {
-    const switches = { locationEnabled: false, geofenceEnabled: true, liveActivitiesEnabled: true };
+    const switches = {
+      locationEnabled: false,
+      geofenceEnabled: true,
+      liveActivitiesEnabled: true,
+    };
 
     expect(applyCioPodfileChanges(podfileFrom4x, switches)).toBe(
       applyCioPodfileChanges(expoPodfile, switches)
@@ -170,7 +204,9 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
         '',
       ].join('\n')
     );
-    expect(next).not.toMatch(/CustomerIO (Notification|Live Activity|Host App)/);
+    expect(next).not.toMatch(
+      /CustomerIO (Notification|Live Activity|Host App)/
+    );
     expect(next).not.toMatch(/pod '(customerio-reactnative|CustomerIO)/);
     expect(applyCioPodfileChanges(next, OFF)).toBe(next);
     expect(logger.warn).toHaveBeenCalledWith(
@@ -181,33 +217,47 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
   it.each([
     ["pod('Sentry', '~> 9.0')", "pod('Sentry', '~> 9.0')"],
     ['# Sentry for crash reports', '# Sentry for crash reports'],
-  ])('keeps app-authored Ruby such as %s in a 4.x extension block', (line, expected) => {
-    const withAppLine = podfileFrom4x.replace(
-      "  pod 'customerio-reactnative-richpush/fcm'",
-      `  ${line}\n  pod('customerio-reactnative-richpush/fcm')`
-    );
+  ])(
+    'keeps app-authored Ruby such as %s in a 4.x extension block',
+    (line, expected) => {
+      const withAppLine = podfileFrom4x.replace(
+        "  pod 'customerio-reactnative-richpush/fcm'",
+        `  ${line}\n  pod('customerio-reactnative-richpush/fcm')`
+      );
 
-    const next = applyCioPodfileChanges(withAppLine, OFF);
+      const next = applyCioPodfileChanges(withAppLine, OFF);
 
-    expect(next).toContain(`target 'NotificationService' do\n  use_frameworks! :linkage => :static\n  ${expected}\nend\n`);
-    expect(next).not.toContain('richpush');
-  });
+      expect(next).toContain(
+        `target 'NotificationService' do\n  use_frameworks! :linkage => :static\n  ${expected}\nend\n`
+      );
+      expect(next).not.toContain('richpush');
+    }
+  );
 
   it.each([
-    ["  pod 'customerio-reactnative-richpush/fcm',\n    :path => '../node_modules/customerio-reactnative'"],
-    ["  pod('customerio-reactnative-richpush/fcm',\n      :path => '../node_modules/customerio-reactnative')"],
-    ["  pod 'customerio-reactnative-richpush/fcm', \\\n    :path => '../node_modules/customerio-reactnative' # rich push"],
-  ])('removes a Customer.io pod declared over several lines, whole: %j', (declaration) => {
-    const edited = podfileFrom4x.replace(
-      "  pod 'customerio-reactnative-richpush/fcm', :path => '../node_modules/customerio-reactnative'",
-      declaration
-    );
+    [
+      "  pod 'customerio-reactnative-richpush/fcm',\n    :path => '../node_modules/customerio-reactnative'",
+    ],
+    [
+      "  pod('customerio-reactnative-richpush/fcm',\n      :path => '../node_modules/customerio-reactnative')",
+    ],
+    [
+      "  pod 'customerio-reactnative-richpush/fcm', \\\n    :path => '../node_modules/customerio-reactnative' # rich push",
+    ],
+  ])(
+    'removes a Customer.io pod declared over several lines, whole: %j',
+    (declaration) => {
+      const edited = podfileFrom4x.replace(
+        "  pod 'customerio-reactnative-richpush/fcm', :path => '../node_modules/customerio-reactnative'",
+        declaration
+      );
 
-    const next = applyCioPodfileChanges(edited, OFF);
+      const next = applyCioPodfileChanges(edited, OFF);
 
-    expect(next).toBe(applyCioPodfileChanges(podfileFrom4x, OFF));
-    expect(next).not.toContain("target 'NotificationService'");
-  });
+      expect(next).toBe(applyCioPodfileChanges(podfileFrom4x, OFF));
+      expect(next).not.toContain("target 'NotificationService'");
+    }
+  );
 
   it('keeps a commented-out Customer.io pod line out of the way', () => {
     const edited = podfileFrom4x.replace(
@@ -232,9 +282,13 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
   });
 
   it('keeps the 4.x NotificationService block when asked, and still removes the others', () => {
-    const next = applyCioPodfileChanges(podfileFrom4x, OFF, { keepLegacyNotificationBlock: true });
+    const next = applyCioPodfileChanges(podfileFrom4x, OFF, {
+      keepLegacyNotificationBlock: true,
+    });
 
-    expect(next).toContain("# --- CustomerIO Notification START ---\ntarget 'NotificationService' do");
+    expect(next).toContain(
+      "# --- CustomerIO Notification START ---\ntarget 'NotificationService' do"
+    );
     expect(next).toContain("pod 'customerio-reactnative-richpush/fcm'");
     expect(next).not.toMatch(/CustomerIO (Host App|Live Activity) START/);
   });
@@ -263,7 +317,9 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
 
     expect(next).toContain("pod 'customerio-reactnative/apn'");
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('Found # --- CustomerIO Host App START --- without # --- CustomerIO Host App END ---')
+      expect.stringContaining(
+        'Found # --- CustomerIO Host App START --- without # --- CustomerIO Host App END ---'
+      )
     );
   });
 

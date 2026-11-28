@@ -73,6 +73,7 @@ for podfile in "${PODFILES[@]}"; do
   for global in customerio_location_enabled customerio_geofence_enabled customerio_live_activities_enabled; do
     grep -qE "^\\\$$global = (true|false)$" "$podfile" || missing="$missing \$$global"
   done
+  grep -qE "^\\\$customerio_push_provider = ('apn'|'fcm-core'|nil)$" "$podfile" || missing="$missing \$customerio_push_provider"
   if [ -n "$missing" ]; then
     echo "::error::$podfile is missing the Customer.io module switches:$missing"
     failures=$((failures + 1))

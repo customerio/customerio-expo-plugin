@@ -245,10 +245,12 @@ describe('withCIOIos', () => {
   describe('push provider switch', () => {
     const pushProvider = () => (mockWithCioPodfile.mock.calls[0][1] as { pushProvider?: string }).pushProvider;
 
+    // fcm-core for both FCM cases: the app brings Firebase either way (the plugin's own link in the
+    // app project, or the app's), so the pod must not add a second copy as `fcm` would.
     it.each([
       [{ provider: 'apn' as const }, 'apn'],
       [{}, 'apn'],
-      [{ provider: 'fcm' as const }, 'fcm'],
+      [{ provider: 'fcm' as const }, 'fcm-core'],
       [{ provider: 'fcm' as const, useFirebaseFromApp: true }, 'fcm-core'],
       [{ provider: 'apn' as const, useFirebaseFromApp: true }, 'apn'],
     ])('%j writes %s', (pushNotification, expected) => {

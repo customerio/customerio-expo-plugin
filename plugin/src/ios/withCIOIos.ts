@@ -229,20 +229,17 @@ export function withCIOIos(
 }
 
 /**
- * The push module the app links, as 7.x's push subspecs chose it: `apn`, `fcm`, or `fcm-core` for FCM
- * with the app's own Firebase. None without push, so the app links no push module.
+ * The push module the app links, as 7.x's push subspecs chose it: `apn`, or `fcm-core` for FCM, whose
+ * Firebase the app always brings (the plugin's own link in the app project, or the app's with
+ * `useFirebaseFromApp`). None without push, so the app links no push module.
  */
 const podfilePushProvider = (
   platformConfig: CustomerIOPluginOptionsIOS | undefined
 ): CioPushProvider | undefined => {
-  const pushNotification = platformConfig?.pushNotification;
-  if (!pushNotification) {
+  if (!platformConfig?.pushNotification) {
     return undefined;
   }
-  if (!isFcmPushProvider(platformConfig)) {
-    return 'apn';
-  }
-  return pushNotification.useFirebaseFromApp === true ? 'fcm-core' : 'fcm';
+  return isFcmPushProvider(platformConfig) ? 'fcm-core' : 'apn';
 };
 
 /**  The basic purpose of this function is to centralize where we handle the deprecation

@@ -19,16 +19,16 @@ options, apart from `ios.useFrameworks` (below).
   ```ruby
   # --- CustomerIO Module Switches START ---
   # Read by the customerio-reactnative podspec to choose the Customer.io iOS modules it links.
+  $customerio_push_provider = 'apn'
   $customerio_location_enabled = true
   $customerio_geofence_enabled = true
   $customerio_live_activities_enabled = true
-  $customerio_push_provider = 'fcm'
   # --- CustomerIO Module Switches END ---
   ```
 
-  As with 4.x, the app links only the push module of the provider it uses: `apn`, `fcm`, or `fcm-core`
-  for FCM with `useFirebaseFromApp`. Without `ios.pushNotification` there is no push line and no push
-  module.
+  As with 4.x, the app links only the push module of the provider it uses: `apn`, or `fcm-core` for
+  FCM (the plugin adds Firebase to the app itself, or your app brings it with `useFirebaseFromApp`, so
+  the pod adds none). Without `ios.pushNotification` the provider is `nil` and no push module is linked.
 
 - **The extensions link customerio-ios as a Swift package.** The Notification Service Extension
   (rich push) and the Live Activity widget get `https://github.com/customerio/customerio-ios.git` in
