@@ -1,4 +1,6 @@
 import type { XcodeProject } from '@expo/config-plugins';
+import { createHash } from 'crypto';
+import * as semver from 'semver';
 
 import { readCustomerIOiOSVersion } from '../../utils/resolveRNSDK';
 import { CUSTOMERIO_IOS_PACKAGE_URL } from '../constants/ios';
@@ -9,6 +11,7 @@ import { CUSTOMERIO_IOS_PACKAGE_URL } from '../constants/ios';
  */
 export type SwiftPackageRequirement =
   | { kind: 'exactVersion'; version: string }
+  | { kind: 'upToNextMajorVersion'; minimumVersion: string }
   | { kind: 'versionRange'; minimumVersion: string; maximumVersion: string };
 
 export type RemoteSwiftPackage = {
@@ -28,6 +31,13 @@ export type AddSwiftPackageProductsOptions = {
    * version the plugin owns has its requirement replaced, so a changed pin moves it.
    */
   keepExistingRequirement?: boolean;
+  /**
+   * Gives the objects this call creates fixed ids derived from this tag, so a later prebuild can
+   * recognise exactly what the plugin added (see {@link removeTaggedSwiftPackageProducts}) and tell
+   * it apart from what the app added itself. Xcode and CocoaPods keep object ids when they rewrite
+   * the project.
+   */
+  ownerTag?: string;
 };
 
 // The `xcode` library types parsed pbxproj objects as `any`; these are its plain dictionaries.
@@ -71,6 +81,24 @@ const dropIfEmpty = (owner: PbxObjects, key: string) => {
 // The `xcode` library's own generator, which checks the id against every object in the project.
 const newUuid = (project: XcodeProject): string => String(project.generateUuid());
 
+/** A 24-hex-digit object id, the format Xcode uses, that is the same for the same label every time. */
+export const taggedObjectId = (label: string): string =>
+  createHash('sha1').update(`customerio-expo-plugin:${label}`).digest('hex').slice(0, 24).toUpperCase();
+
+const idInUse = (objects: PbxObjects, id: string) =>
+  Object.values(objects).some((entries) => typeof entries === 'object' && entries !== null && id in entries);
+
+/** The tagged id when there is a tag and nothing uses it yet, otherwise a fresh one. */
+const objectId = (project: XcodeProject, tag: string | undefined, label: string): string => {
+  if (tag) {
+    const id = taggedObjectId(`${tag}:${label}`);
+    if (!idInUse(project.hash.project.objects, id)) {
+      return id;
+    }
+  }
+  return newUuid(project);
+};
+
 function findNativeTarget(objects: PbxObjects, targetName: string) {
   const targets = peek(objects, 'PBXNativeTarget');
   const uuid = Object.keys(targets).find(
@@ -91,7 +119,7 @@ export function findApplicationTargetName(
   if (projectName && findNativeTarget(objects, projectName)) {
     return projectName;
   }
-  const targets = section(objects, 'PBXNativeTarget');
+  const targets = peek(objects, 'PBXNativeTarget');
   const app = Object.keys(targets).find(
     (key) =>
       isObjectEntry(key) &&
@@ -103,10 +131,31 @@ export function findApplicationTargetName(
   return unquote(targets[app].name);
 }
 
+/** Names of the Swift package products a target links, or undefined when there is no such target. */
+export function linkedSwiftPackageProducts(
+  project: XcodeProject,
+  targetName: string
+): string[] | undefined {
+  const objects: PbxObjects = project.hash.project.objects;
+  const found = findNativeTarget(objects, targetName);
+  if (!found) {
+    return undefined;
+  }
+  const dependencies = peek(objects, 'XCSwiftPackageProductDependency');
+  return ((found.target.packageProductDependencies ?? []) as ListEntry[])
+    .map((entry) => dependencies[entry.value]?.productName)
+    .filter((name): name is string => name !== undefined)
+    .map(unquote);
+}
+
+const referenceComment = (url: string) =>
+  `XCRemoteSwiftPackageReference "${packageDisplayName(url)}"`;
+
 function ensurePackageReference(
   project: XcodeProject,
   swiftPackage: RemoteSwiftPackage,
-  keepExistingRequirement: boolean
+  keepExistingRequirement: boolean,
+  ownerTag: string | undefined
 ): string {
   const objects: PbxObjects = project.hash.project.objects;
   const references = section(objects, 'XCRemoteSwiftPackageReference');
@@ -115,7 +164,7 @@ function ensurePackageReference(
   const existing = Object.keys(references).find(
     (key) => isObjectEntry(key) && normalizeRepositoryURL(references[key]?.repositoryURL) === wanted
   );
-  const uuid = existing ?? newUuid(project);
+  const uuid = existing ?? objectId(project, ownerTag, 'reference');
   if (existing) {
     if (!keepExistingRequirement) {
       references[uuid].requirement = { ...swiftPackage.requirement };
@@ -137,9 +186,6 @@ function ensurePackageReference(
   }
   return uuid;
 }
-
-const referenceComment = (url: string) =>
-  `XCRemoteSwiftPackageReference "${packageDisplayName(url)}"`;
 
 function ensureFrameworksBuildPhase(project: XcodeProject, target: PbxObjects) {
   const objects: PbxObjects = project.hash.project.objects;
@@ -178,7 +224,13 @@ function ensureFrameworksBuildPhase(project: XcodeProject, target: PbxObjects) {
  */
 export function addSwiftPackageProducts(
   project: XcodeProject,
-  { targetName, swiftPackage, products, keepExistingRequirement = false }: AddSwiftPackageProductsOptions
+  {
+    targetName,
+    swiftPackage,
+    products,
+    keepExistingRequirement = false,
+    ownerTag,
+  }: AddSwiftPackageProductsOptions
 ): void {
   const objects: PbxObjects = project.hash.project.objects;
   const found = findNativeTarget(objects, targetName);
@@ -187,7 +239,7 @@ export function addSwiftPackageProducts(
   }
   const { target } = found;
 
-  const packageUuid = ensurePackageReference(project, swiftPackage, keepExistingRequirement);
+  const packageUuid = ensurePackageReference(project, swiftPackage, keepExistingRequirement, ownerTag);
   const references = section(objects, 'XCRemoteSwiftPackageReference');
   const dependencies = section(objects, 'XCSwiftPackageProductDependency');
   const buildFiles = section(objects, 'PBXBuildFile');
@@ -213,7 +265,7 @@ export function addSwiftPackageProducts(
       );
 
     if (!dependencyUuid) {
-      dependencyUuid = newUuid(project);
+      dependencyUuid = objectId(project, ownerTag, `${product}:dependency`);
       dependencies[dependencyUuid] = {
         isa: 'XCSwiftPackageProductDependency',
         package: packageUuid,
@@ -228,7 +280,7 @@ export function addSwiftPackageProducts(
       (entry) => buildFiles[entry.value]?.productRef === dependencyUuid
     );
     if (!linked) {
-      const buildFileUuid = newUuid(project);
+      const buildFileUuid = objectId(project, ownerTag, `${product}:buildFile`);
       buildFiles[buildFileUuid] = {
         isa: 'PBXBuildFile',
         productRef: dependencyUuid,
@@ -241,9 +293,95 @@ export function addSwiftPackageProducts(
 }
 
 /**
- * Links Customer.io iOS SDK products into one of the extension targets the plugin generates, at the
- * exact version the installed customerio-reactnative builds against. The app gets the same package
- * from customerio-reactnative's podspec, so both resolve to one copy of each module.
+ * Undoes {@link addSwiftPackageProducts} for what it added with this `ownerTag`: unlinks those products
+ * from the target, and drops the package reference too when the tagged call created it and nothing
+ * links from it any more. Objects without the tagged ids are the app's own and stay, even when they
+ * are for the same package and products.
+ */
+export function removeTaggedSwiftPackageProducts(
+  project: XcodeProject,
+  { targetName, ownerTag, products }: { targetName: string; ownerTag: string; products: string[] }
+): void {
+  const objects: PbxObjects = project.hash.project.objects;
+  const found = findNativeTarget(objects, targetName);
+  if (!found) {
+    return;
+  }
+  const { target } = found;
+  const dependencies = peek(objects, 'XCSwiftPackageProductDependency');
+  const buildFiles = peek(objects, 'PBXBuildFile');
+  const phases = peek(objects, 'PBXFrameworksBuildPhase');
+
+  let changed = false;
+  for (const product of products) {
+    const dependencyUuid = taggedObjectId(`${ownerTag}:${product}:dependency`);
+    const buildFileUuid = taggedObjectId(`${ownerTag}:${product}:buildFile`);
+    if (dependencies[dependencyUuid] === undefined && buildFiles[buildFileUuid] === undefined) {
+      continue;
+    }
+    changed = true;
+    target.packageProductDependencies = ((target.packageProductDependencies ?? []) as ListEntry[]).filter(
+      (entry) => entry.value !== dependencyUuid
+    );
+    for (const entry of (target.buildPhases ?? []) as ListEntry[]) {
+      const phase = phases[entry.value];
+      if (phase?.files) {
+        phase.files = (phase.files as ListEntry[]).filter((file) => file.value !== buildFileUuid);
+      }
+    }
+    delete buildFiles[buildFileUuid];
+    delete buildFiles[`${buildFileUuid}_comment`];
+    delete dependencies[dependencyUuid];
+    delete dependencies[`${dependencyUuid}_comment`];
+  }
+  if (!changed) {
+    return;
+  }
+
+  const references = peek(objects, 'XCRemoteSwiftPackageReference');
+  const referenceUuid = taggedObjectId(`${ownerTag}:reference`);
+  const stillLinked = Object.keys(dependencies)
+    .filter(isObjectEntry)
+    .some((key) => dependencies[key]?.package === referenceUuid);
+  const rootProject = objects.PBXProject[project.hash.project.rootObject];
+  if (references[referenceUuid] !== undefined && !stillLinked) {
+    delete references[referenceUuid];
+    delete references[`${referenceUuid}_comment`];
+    rootProject.packageReferences = ((rootProject.packageReferences ?? []) as ListEntry[]).filter(
+      (entry) => entry.value !== referenceUuid
+    );
+  }
+
+  // Leave no empty lists or sections behind, as a project that never had the package.
+  dropIfEmpty(target, 'packageProductDependencies');
+  dropIfEmpty(rootProject, 'packageReferences');
+  dropIfEmpty(objects, 'XCSwiftPackageProductDependency');
+  dropIfEmpty(objects, 'XCRemoteSwiftPackageReference');
+}
+
+/**
+ * The requirement the plugin's extensions put on customerio-ios: anything from the pinned version's
+ * major up to the next one. The app's customerio-reactnative pod asks for the exact pin, and both
+ * resolve in one Swift package graph, so the extensions always get that exact version; the range
+ * only means a committed iOS project keeps resolving when customerio-reactnative moves to another pin
+ * of the same major without a new prebuild. A prerelease pin is its own lower bound, since a range
+ * from `X.0.0` doesn't admit `X.0.0-beta.1`.
+ */
+export function customerIOiOSRequirement(pinnedVersion: string): SwiftPackageRequirement {
+  const parsed = semver.parse(pinnedVersion);
+  if (!parsed) {
+    throw new Error(`Not a version: ${pinnedVersion}`);
+  }
+  return {
+    kind: 'upToNextMajorVersion',
+    minimumVersion: parsed.prerelease.length > 0 ? parsed.version : `${parsed.major}.0.0`,
+  };
+}
+
+/**
+ * Links Customer.io iOS SDK products into one of the extension targets the plugin generates. The app
+ * gets the same package from customerio-reactnative's podspec, so both resolve to one copy of each
+ * module, at the version the installed customerio-reactnative pins.
  */
 export function addCustomerIOiOSProducts(
   project: XcodeProject,
@@ -257,101 +395,8 @@ export function addCustomerIOiOSProducts(
     targetName,
     swiftPackage: {
       url: CUSTOMERIO_IOS_PACKAGE_URL,
-      requirement: { kind: 'exactVersion', version: readCustomerIOiOSVersion(projectRoot) },
+      requirement: customerIOiOSRequirement(readCustomerIOiOSVersion(projectRoot)),
     },
     products,
   });
-}
-
-const sameRequirement = (actual: PbxObjects | undefined, wanted: SwiftPackageRequirement) => {
-  if (!actual) return false;
-  const wantedEntries = Object.entries(wanted);
-  return (
-    Object.keys(actual).length === wantedEntries.length &&
-    wantedEntries.every(([key, value]) => unquote(actual[key]) === value)
-  );
-};
-
-/**
- * Undoes {@link addSwiftPackageProducts} for products the plugin no longer needs: unlinks them from the
- * target, and drops the package reference once no target links anything from it.
- *
- * Only a reference with exactly this URL and this requirement counts as the plugin's. A reference to
- * the same repository that the app added itself, or whose version it changed, is left alone, along
- * with everything linked from it.
- */
-export function removeSwiftPackageProducts(
-  project: XcodeProject,
-  { targetName, swiftPackage, products }: Omit<AddSwiftPackageProductsOptions, 'keepExistingRequirement'>
-): void {
-  const objects: PbxObjects = project.hash.project.objects;
-  const references = peek(objects, 'XCRemoteSwiftPackageReference');
-  const owned = new Set(
-    Object.keys(references).filter(
-      (key) =>
-        isObjectEntry(key) &&
-        unquote(references[key]?.repositoryURL) === swiftPackage.url &&
-        sameRequirement(references[key]?.requirement, swiftPackage.requirement)
-    )
-  );
-  const found = findNativeTarget(objects, targetName);
-  if (owned.size === 0 || !found) {
-    return;
-  }
-
-  const dependencies = peek(objects, 'XCSwiftPackageProductDependency');
-  const buildFiles = peek(objects, 'PBXBuildFile');
-  const { target } = found;
-  const unlinked = new Set(
-    ((target.packageProductDependencies ?? []) as ListEntry[])
-      .map((entry) => entry.value)
-      .filter(
-        (uuid) =>
-          owned.has(dependencies[uuid]?.package) &&
-          products.includes(unquote(dependencies[uuid]?.productName))
-      )
-  );
-  if (unlinked.size === 0) {
-    return;
-  }
-
-  target.packageProductDependencies = (target.packageProductDependencies as ListEntry[]).filter(
-    (entry) => !unlinked.has(entry.value)
-  );
-  const phases = peek(objects, 'PBXFrameworksBuildPhase');
-  for (const entry of target.buildPhases as ListEntry[]) {
-    const phase = phases[entry.value];
-    if (!phase?.files) continue;
-    phase.files = (phase.files as ListEntry[]).filter((file) => {
-      if (!unlinked.has(buildFiles[file.value]?.productRef)) return true;
-      delete buildFiles[file.value];
-      delete buildFiles[`${file.value}_comment`];
-      return false;
-    });
-  }
-  for (const uuid of unlinked) {
-    delete dependencies[uuid];
-    delete dependencies[`${uuid}_comment`];
-  }
-
-  const stillLinked = new Set(
-    Object.keys(dependencies)
-      .filter(isObjectEntry)
-      .map((key) => dependencies[key]?.package)
-  );
-  const rootProject = objects.PBXProject[project.hash.project.rootObject];
-  for (const uuid of owned) {
-    if (stillLinked.has(uuid)) continue;
-    delete references[uuid];
-    delete references[`${uuid}_comment`];
-    rootProject.packageReferences = ((rootProject.packageReferences ?? []) as ListEntry[]).filter(
-      (entry) => entry.value !== uuid
-    );
-  }
-
-  // Leave no empty lists or sections behind, as a project that never had the package.
-  dropIfEmpty(target, 'packageProductDependencies');
-  dropIfEmpty(rootProject, 'packageReferences');
-  dropIfEmpty(objects, 'XCSwiftPackageProductDependency');
-  dropIfEmpty(objects, 'XCRemoteSwiftPackageReference');
 }

@@ -64,8 +64,11 @@ const addNotificationServiceExtension = async (
     }
     return xcodeProject;
   } catch (error: unknown) {
-    logger.error(String(error));
-    return null;
+    // Fail the prebuild. The Podfile mod runs after this one and drops a 4.x project's extension pods,
+    // so carrying on would report success for an extension that can't compile, or none at all.
+    throw new Error(
+      `Adding the Customer.io Notification Service Extension failed: ${String(error)}`
+    );
   }
 };
 
@@ -114,15 +117,11 @@ export const withCioNotificationsXcodeProject: ConfigPlugin<
       iosDeploymentTarget,
     } satisfies CustomerIOPluginOptionsIOS;
 
-    const modifiedProjectFile = await addNotificationServiceExtension(
+    config.modResults = await addNotificationServiceExtension(
       options,
       config.modResults,
       isExpoVersion53OrHigher(configOuter),
     );
-
-    if (modifiedProjectFile) {
-      config.modResults = modifiedProjectFile;
-    }
 
     return config;
   });
@@ -295,13 +294,24 @@ const linkNseSwiftPackage = (
  */
 const existingNseProvider = (iosPath: string): 'apn' | 'fcm' | undefined => {
   const sourcePath = `${iosPath}/${CIO_NOTIFICATION_TARGET_NAME}/NotificationService.swift`;
-  if (!FileManagement.exists(sourcePath)) {
+  if (FileManagement.exists(sourcePath)) {
+    const source = FileManagement.readFile(sourcePath);
+    if (/^\s*import\s+CioMessagingPushFCM\b/m.test(source)) return 'fcm';
+    if (/^\s*import\s+CioMessagingPushAPN\b/m.test(source)) return 'apn';
+  }
+  // The source may have moved. A 4.x project still has its extension's pod in the Podfile: this mod
+  // runs before the Podfile mod, which only drops that pod once the extension links the package.
+  return legacyNseProvider(`${iosPath}/Podfile`);
+};
+
+const legacyNseProvider = (podfilePath: string): 'apn' | 'fcm' | undefined => {
+  if (!FileManagement.exists(podfilePath)) {
     return undefined;
   }
-  const source = FileManagement.readFile(sourcePath);
-  if (/^\s*import\s+CioMessagingPushFCM\b/m.test(source)) return 'fcm';
-  if (/^\s*import\s+CioMessagingPushAPN\b/m.test(source)) return 'apn';
-  return undefined;
+  const match = FileManagement.readFile(podfilePath).match(
+    /^\s*pod[\s(]+['"]customerio-reactnative-richpush\/(apn|fcm)['"]/m
+  );
+  return match ? (match[1] as 'apn' | 'fcm') : undefined;
 };
 
 /**
@@ -314,6 +324,11 @@ const linkExistingNse = (options: CustomerIOPluginOptionsIOS, xcodeProject: Xcod
   const richPush = options.pushNotification?.useRichPush === true;
   const provider = existingNseProvider(options.iosPath) ?? (richPush ? configured : undefined);
   if (!provider) {
+    logger.warn(
+      `ios.pushNotification.useRichPush is off, and Customer.io can't tell which push module the ` +
+        `${CIO_NOTIFICATION_TARGET_NAME} extension an earlier prebuild generated needs, so it isn't linked to ` +
+        'Customer.io and may not build. Run `npx expo prebuild --clean --platform ios` to remove it.'
+    );
     return;
   }
   linkNseSwiftPackage(xcodeProject, options.iosPath, provider === 'fcm');

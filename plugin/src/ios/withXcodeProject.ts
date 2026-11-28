@@ -10,7 +10,7 @@ import {
 import {
   addSwiftPackageProducts,
   findApplicationTargetName,
-  removeSwiftPackageProducts,
+  removeTaggedSwiftPackageProducts,
 } from '../helpers/utils/xcodeSwiftPackages';
 import { logger } from '../utils/logger';
 
@@ -33,6 +33,8 @@ const FIREBASE_MESSAGING_PACKAGE = {
   url: FIREBASE_IOS_SDK_PACKAGE_URL,
   requirement: FIREBASE_IOS_SDK_REQUIREMENT,
 };
+// Marks the Firebase objects the plugin adds, so it removes only those when it stops owning Firebase.
+const FIREBASE_OWNER_TAG = 'firebase-messaging';
 
 /**
  * The generated push handler imports the selected push module. Removing that module while leaving the
@@ -96,6 +98,7 @@ export const withCioFirebaseMessaging: ConfigPlugin = (config) => {
       products: ['FirebaseMessaging'],
       // The app may already use firebase-ios-sdk for other products, at a version it chose.
       keepExistingRequirement: true,
+      ownerTag: FIREBASE_OWNER_TAG,
     });
     return props;
   });
@@ -104,8 +107,9 @@ export const withCioFirebaseMessaging: ConfigPlugin = (config) => {
 /**
  * When the plugin doesn't own Firebase (the apn provider, or `useFirebaseFromApp`), takes out the
  * FirebaseMessaging link {@link withCioFirebaseMessaging} added on an earlier prebuild. Left in, an app
- * that now brings its own Firebase would link it twice. Only the plugin's own reference (its exact
- * URL and version range) is touched.
+ * that now brings its own Firebase would link it twice. Only objects the plugin created are removed,
+ * recognised by their ids: an app's own FirebaseMessaging link or firebase-ios-sdk reference stays,
+ * even for the same package and version.
  */
 export const withoutCioFirebaseMessaging: ConfigPlugin = (config) => {
   return withXcodeProject(config, (props) => {
@@ -115,9 +119,9 @@ export const withoutCioFirebaseMessaging: ConfigPlugin = (config) => {
     } catch {
       return props;
     }
-    removeSwiftPackageProducts(props.modResults, {
+    removeTaggedSwiftPackageProducts(props.modResults, {
       targetName,
-      swiftPackage: FIREBASE_MESSAGING_PACKAGE,
+      ownerTag: FIREBASE_OWNER_TAG,
       products: ['FirebaseMessaging'],
     });
     return props;

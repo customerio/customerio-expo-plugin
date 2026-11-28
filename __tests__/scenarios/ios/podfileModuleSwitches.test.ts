@@ -176,6 +176,52 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
     expect(next).not.toContain('richpush');
   });
 
+  it.each([
+    ["  pod 'customerio-reactnative-richpush/fcm',\n    :path => '../node_modules/customerio-reactnative'"],
+    ["  pod('customerio-reactnative-richpush/fcm',\n      :path => '../node_modules/customerio-reactnative')"],
+    ["  pod 'customerio-reactnative-richpush/fcm', \\\n    :path => '../node_modules/customerio-reactnative' # rich push"],
+  ])('removes a Customer.io pod declared over several lines, whole: %j', (declaration) => {
+    const edited = podfileFrom4x.replace(
+      "  pod 'customerio-reactnative-richpush/fcm', :path => '../node_modules/customerio-reactnative'",
+      declaration
+    );
+
+    const next = applyCioPodfileChanges(edited, OFF);
+
+    expect(next).toBe(applyCioPodfileChanges(podfileFrom4x, OFF));
+    expect(next).not.toContain("target 'NotificationService'");
+  });
+
+  it('keeps a commented-out Customer.io pod line out of the way', () => {
+    const edited = podfileFrom4x.replace(
+      "  pod 'customerio-reactnative-richpush/fcm'",
+      "# pod 'customerio-reactnative-richpush/apn'\n  pod 'customerio-reactnative-richpush/fcm'"
+    );
+
+    expect(() => applyCioPodfileChanges(edited, OFF)).not.toThrow();
+  });
+
+  // Rewriting a block edited beyond what can be taken apart would leave Ruby that doesn't parse, or a
+  // trunk pod behind. Stop before writing anything, and say what to remove.
+  it('stops with what to remove when an edited block still names a Customer.io pod', () => {
+    const edited = podfileFrom4x.replace(
+      "  pod 'customerio-reactnative-richpush/fcm'",
+      "  richpush = 'customerio-reactnative-richpush/fcm'\n  pod richpush"
+    );
+
+    expect(() => applyCioPodfileChanges(edited, OFF)).toThrow(
+      /# --- CustomerIO Notification START --- was edited.*richpush = 'customerio-reactnative-richpush\/fcm'/
+    );
+  });
+
+  it('keeps the 4.x NotificationService block when asked, and still removes the others', () => {
+    const next = applyCioPodfileChanges(podfileFrom4x, OFF, { keepLegacyNotificationBlock: true });
+
+    expect(next).toContain("# --- CustomerIO Notification START ---\ntarget 'NotificationService' do");
+    expect(next).toContain("pod 'customerio-reactnative-richpush/fcm'");
+    expect(next).not.toMatch(/CustomerIO (Host App|Live Activity) START/);
+  });
+
   it('falls back to the first target when the Podfile has no prepare_react_native_project!', () => {
     const podfile = "platform :ios, '16.4'\n\ntarget 'TestApp' do\nend\n";
 

@@ -27,8 +27,9 @@ options, apart from `ios.useFrameworks` (below).
 
 - **The extensions link customerio-ios as a Swift package.** The Notification Service Extension
   (rich push) and the Live Activity widget get `https://github.com/customerio/customerio-ios.git` in
-  the app's Xcode project, at the exact version customerio-reactnative builds against (its
-  `cioNativeiOSSdkVersion`). The app's pod and the extensions resolve to one copy of customerio-ios.
+  the app's Xcode project, up to the next major version from the one customerio-reactnative builds
+  against (its `cioNativeiOSSdkVersion`). The app's pod asks for that exact version, so the pod and the
+  extensions resolve to one copy of customerio-ios, at the pod's version.
 - **FCM apps get Firebase from its Swift package.** Unless you set
   `ios.pushNotification.useFirebaseFromApp`, the plugin adds FirebaseMessaging from
   `https://github.com/firebase/firebase-ios-sdk.git` (8.7.0 up to, not including, 14.0.0, the range 4.x
@@ -125,16 +126,13 @@ during the build. Run it on your machine and commit the result.
 
 ### Every later customerio-reactnative update
 
-The extensions ask for one exact customerio-ios version, written into `project.pbxproj` by prebuild.
-After each customerio-reactnative update, repeat steps 2 to 6. Running only `pod install` moves the
-app's pod to the new customerio-ios version while the extensions still ask for the old one, and Xcode
-stops with:
+When customerio-reactnative moves to another customerio-ios version of the same major, running
+`pod install` is enough: the extensions accept any version up to the next major, and resolve to the
+one the app's pod asks for. Build once, then commit the updated Podfile.lock and `Package.resolved`.
 
-```
-Dependencies could not be resolved because root depends on 'customerio-ios' 5.3.2 and root depends on 'customerio-ios' 5.3.1.
-```
-
-Running prebuild again fixes it.
+When it moves to a new customerio-ios major, repeat steps 2 to 6 so the extensions accept it. Until
+you do, Xcode can't resolve the Swift packages, because the pod and the extensions ask for versions
+that don't overlap.
 
 ## Troubleshooting
 

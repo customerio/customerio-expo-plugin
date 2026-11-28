@@ -2,6 +2,7 @@ const { testAppPath, testAppName } = require("../../utils");
 const fs = require("fs-extra");
 const path = require("path");
 const xcode = require("xcode");
+const semver = require("semver");
 
 const testProjectPath = testAppPath();
 const pbxprojPath = path.join(testProjectPath, "ios", `${testAppName()}.xcodeproj`, "project.pbxproj");
@@ -35,12 +36,15 @@ const installedNativeVersion = () => {
     return pkg.cioNativeiOSSdkVersion.replace(/^=\s*/, "");
 };
 
-test("customerio-ios is referenced once, at the installed customerio-reactnative's exact version", () => {
+test("customerio-ios is referenced once, up to the next major from the installed customerio-reactnative's pin", () => {
     const references = entries("XCRemoteSwiftPackageReference").filter(([, r]) =>
         unquote(r.repositoryURL) === "https://github.com/customerio/customerio-ios.git"
     );
     expect(references).toHaveLength(1);
-    expect(references[0][1].requirement).toEqual({ kind: "exactVersion", version: installedNativeVersion() });
+    const { kind, minimumVersion } = references[0][1].requirement;
+    expect(kind).toBe("upToNextMajorVersion");
+    expect(semver.major(minimumVersion)).toBe(semver.major(installedNativeVersion()));
+    expect(semver.lte(minimumVersion, installedNativeVersion())).toBe(true);
 });
 
 test("the extensions link the Customer.io products they import, once each", () => {

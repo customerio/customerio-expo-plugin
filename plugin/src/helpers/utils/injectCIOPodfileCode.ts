@@ -23,9 +23,10 @@ const SWITCHES_BLOCK_END = '# --- CustomerIO Module Switches END ---';
  * in-place prebuild of an older project removes them. Pods an app added inside one of these blocks
  * stay, with the target line around them.
  */
+export const LEGACY_NOTIFICATION_BLOCK_START = '# --- CustomerIO Notification START ---';
 const LEGACY_BLOCKS: ReadonlyArray<readonly [start: string, end: string]> = [
   ['# --- CustomerIO Host App START ---', '# --- CustomerIO Host App END ---'],
-  ['# --- CustomerIO Notification START ---', '# --- CustomerIO Notification END ---'],
+  [LEGACY_NOTIFICATION_BLOCK_START, '# --- CustomerIO Notification END ---'],
   ['# --- CustomerIO Live Activity START ---', '# --- CustomerIO Live Activity END ---'],
 ];
 
@@ -51,9 +52,20 @@ export function buildModuleSwitchesBlock(switches: CioModuleSwitches): string {
  */
 export function applyCioPodfileChanges(
   podfileContent: string,
-  switches: CioModuleSwitches
+  switches: CioModuleSwitches,
+  {
+    keepLegacyNotificationBlock = false,
+  }: {
+    /**
+     * Keep 4.x's NotificationService block: the extension's pod is the only record of which push
+     * module it needs until the extension links the Swift package instead.
+     */
+    keepLegacyNotificationBlock?: boolean;
+  } = {}
 ): string {
-  const withoutLegacy = LEGACY_BLOCKS.reduce(
+  const withoutLegacy = LEGACY_BLOCKS.filter(
+    ([start]) => !(keepLegacyNotificationBlock && start === LEGACY_NOTIFICATION_BLOCK_START)
+  ).reduce(
     (contents, [start, end]) => removeManagedBlock(contents, start, end),
     podfileContent
   );
@@ -84,10 +96,37 @@ function upsertModuleSwitches(contents: string, block: string): string {
   return `${block}\n\n${contents}`;
 }
 
-// Pod lines 4.x wrote inside its blocks.
-const CUSTOMER_IO_POD_LINE = /^\s*pod[\s(]+['"](customerio-reactnative|CustomerIO|CioFirebaseWrapper)/;
+// The pods 4.x put in its blocks, as the first line of a `pod` declaration.
+const CUSTOMER_IO_POD_NAME = /(customerio-reactnative|CustomerIO|CioFirebaseWrapper)/;
+const CUSTOMER_IO_POD_START = new RegExp(`^\\s*pod[\\s(]+['"]${CUSTOMER_IO_POD_NAME.source}`);
 // The rest of what 4.x wrote: an extension's `target ... do`, its `use_frameworks!` line and `end`.
 const GENERATED_LINE = /^\s*(target\s+['"][^'"]+['"]\s+do|use_frameworks!.*|end)\s*$/;
+
+// A line's code without its `# comment` (pod arguments never contain ` #`).
+const code = (line: string) => line.replace(/(^|\s)#.*$/, '').trimEnd();
+
+/**
+ * Lines of a block without its Customer.io `pod` declarations, each removed whole: a declaration
+ * continues onto the next line after a trailing comma or backslash, or while a parenthesis is open.
+ */
+function withoutCustomerIOPods(lines: string[]): string[] {
+  const kept: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!CUSTOMER_IO_POD_START.test(lines[i])) {
+      kept.push(lines[i]);
+      continue;
+    }
+    let depth = 0;
+    for (;;) {
+      const line = code(lines[i]);
+      depth += (line.match(/\(/g) ?? []).length - (line.match(/\)/g) ?? []).length;
+      const continues = depth > 0 || /[,\\]$/.test(line);
+      if (!continues || i + 1 >= lines.length) break;
+      i++;
+    }
+  }
+  return kept;
+}
 
 function removeManagedBlock(contents: string, startMarker: string, endMarker: string): string {
   const start = contents.indexOf(startMarker);
@@ -111,10 +150,18 @@ function removeManagedBlock(contents: string, startMarker: string, endMarker: st
 
   // An extension block is a whole `target ... end`, so anything the app added to it keeps its target
   // and `use_frameworks!` line. A block with nothing but what 4.x wrote goes entirely.
-  const kept = contents
-    .slice(start + startMarker.length, endMarkerStart)
-    .split('\n')
-    .filter((line) => line.trim() !== '' && !CUSTOMER_IO_POD_LINE.test(line));
+  const kept = withoutCustomerIOPods(
+    contents.slice(start + startMarker.length, endMarkerStart).split('\n')
+  ).filter((line) => line.trim() !== '');
+  // Anything still naming a Customer.io pod was edited into a shape this can't take apart safely.
+  const leftover = kept.find((line) => CUSTOMER_IO_POD_NAME.test(code(line)));
+  if (leftover !== undefined) {
+    throw new Error(
+      `ios/Podfile: the block marked ${startMarker} was edited, and Customer.io can't remove its ` +
+        `Customer.io pods safely (at "${leftover.trim()}"). Delete the Customer.io pod declarations ` +
+        'from that block, or the whole block, and run prebuild again: Customer.io no longer installs pods.'
+    );
+  }
   if (kept.every((line) => GENERATED_LINE.test(line))) {
     return `${contents.slice(0, start)}${contents.slice(end)}`;
   }

@@ -2,6 +2,7 @@ import type { ExpoConfig } from '@expo/config-types';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import * as semver from 'semver';
 
 // Runs the mod callback against the parsed fixture held in `mockProject`, rooted in a temp project.
 let mockProject: any;
@@ -31,6 +32,7 @@ import {
   addLiveActivityWidgetToXcodeProject,
   withCioLiveActivityWidgetXcodeProject,
 } from '../../plugin/src/ios/withCioLiveActivityWidgetXcodeProject';
+import { notificationServiceLacksPushModule } from '../../plugin/src/ios/withCioPodfile';
 import { withCioNotificationsXcodeProject } from '../../plugin/src/ios/withNotificationsXcodeProject';
 import {
   withCioFirebaseMessaging,
@@ -76,6 +78,17 @@ const objectsOf = (isa: string): [string, any][] =>
 const targetEntry = (name: string) =>
   objectsOf('PBXNativeTarget').find(([, t]) => String(t.name).replace(/"/g, '') === name);
 
+const describeRequirement = (requirement: Record<string, string>) => {
+  switch (requirement.kind) {
+    case 'exactVersion':
+      return requirement.version;
+    case 'upToNextMajorVersion':
+      return `${requirement.minimumVersion} up to next major`;
+    default:
+      return `${requirement.minimumVersion}..<${requirement.maximumVersion}`;
+  }
+};
+
 /** Swift package products linked into the target, with the requirement of their package. */
 const swiftPackageLinks = (targetName: string) => {
   const objects = mockProject.hash.project.objects;
@@ -89,8 +102,7 @@ const swiftPackageLinks = (targetName: string) => {
     .map((file: { productRef: string }) => {
       const dependency = objects.XCSwiftPackageProductDependency[file.productRef];
       const reference = objects.XCRemoteSwiftPackageReference[dependency.package];
-      const { version, minimumVersion, maximumVersion } = reference.requirement;
-      return `${dependency.productName} @ ${version ?? `${minimumVersion}..<${maximumVersion}`}`;
+      return `${dependency.productName} @ ${describeRequirement(reference.requirement)}`;
     });
 };
 
@@ -128,8 +140,8 @@ describe('Live Activity widget Swift package', () => {
     await runWidgetMod();
 
     expect(swiftPackageLinks('CIOLiveActivityWidget')).toEqual([
-      'LiveActivities_Attributes @ 5.3.1',
-      'LiveActivities_Templates @ 5.3.1',
+      'LiveActivities_Attributes @ 5.0.0 up to next major',
+      'LiveActivities_Templates @ 5.0.0 up to next major',
     ]);
   });
 
@@ -151,23 +163,62 @@ describe('Live Activity widget Swift package', () => {
     expect(targetEntry('CIOLiveActivityWidget')![0]).toBe(uuid);
     expect(buildSetting('CIOLiveActivityWidget', 'DEVELOPMENT_TEAM')).toEqual(['CUSTOMER123', 'CUSTOMER123']);
     expect(swiftPackageLinks('CIOLiveActivityWidget')).toEqual([
-      'LiveActivities_Attributes @ 5.3.1',
-      'LiveActivities_Templates @ 5.3.1',
+      'LiveActivities_Attributes @ 5.0.0 up to next major',
+      'LiveActivities_Templates @ 5.0.0 up to next major',
     ]);
   });
 
-  it('follows a changed SDK pin on the next prebuild without linking anything twice', async () => {
+  // A committed ios/ project isn't prebuilt again when customerio-reactnative moves its pin. The
+  // extensions must still resolve next to the pod's new exact version, in one Swift package graph.
+  it('keeps resolving when customerio-reactnative moves to another pin of the same major, untouched', async () => {
     setUpProject('vanilla.pbxproj');
     await runWidgetMod();
+    const committed = mockProject.writeSync();
 
     setNativeVersion('= 5.3.2');
+    const [[, reference]] = objectsOf('XCRemoteSwiftPackageReference');
+    const { minimumVersion } = reference.requirement;
+    expect(semver.satisfies('5.3.2', `>=${minimumVersion} <${semver.major(minimumVersion) + 1}.0.0`)).toBe(true);
+
+    // And prebuilding again changes nothing until the major does.
+    await runWidgetMod();
+    expect(mockProject.writeSync()).toBe(committed);
+    setNativeVersion('= 6.0.0');
+    await runWidgetMod();
+    expect(swiftPackageLinks('CIOLiveActivityWidget')).toEqual([
+      'LiveActivities_Attributes @ 6.0.0 up to next major',
+      'LiveActivities_Templates @ 6.0.0 up to next major',
+    ]);
+    expect(objectsOf('XCRemoteSwiftPackageReference')).toHaveLength(1);
+  });
+
+  // Projects an earlier 5.x prebuild generated pinned the extensions exactly.
+  it('moves an exact customerio-ios reference to the range', async () => {
+    setUpProject('vanilla.pbxproj');
+    await runWidgetMod();
+    const [[uuid]] = objectsOf('XCRemoteSwiftPackageReference');
+    mockProject.hash.project.objects.XCRemoteSwiftPackageReference[uuid].requirement = {
+      kind: 'exactVersion',
+      version: '5.3.1',
+    };
+
     await runWidgetMod();
 
     expect(swiftPackageLinks('CIOLiveActivityWidget')).toEqual([
-      'LiveActivities_Attributes @ 5.3.2',
-      'LiveActivities_Templates @ 5.3.2',
+      'LiveActivities_Attributes @ 5.0.0 up to next major',
+      'LiveActivities_Templates @ 5.0.0 up to next major',
     ]);
-    expect(objectsOf('XCRemoteSwiftPackageReference')).toHaveLength(1);
+  });
+
+  it('starts the range at a prerelease pin, which a range from X.0.0 would not admit', async () => {
+    setUpProject('vanilla.pbxproj', '= 6.0.0-beta.1');
+
+    await runWidgetMod();
+
+    expect(swiftPackageLinks('CIOLiveActivityWidget')).toEqual([
+      'LiveActivities_Attributes @ 6.0.0-beta.1 up to next major',
+      'LiveActivities_Templates @ 6.0.0-beta.1 up to next major',
+    ]);
   });
 
   it('fails the prebuild when the installed SDK has no exact native version', async () => {
@@ -185,7 +236,7 @@ describe('Notification Service Extension Swift package', () => {
 
     await runNseMod('apn');
 
-    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushAPN @ 5.3.1']);
+    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushAPN @ 5.0.0 up to next major']);
   });
 
   it('adds the package to an extension an earlier plugin version created, keeping its settings', async () => {
@@ -202,7 +253,7 @@ describe('Notification Service Extension Swift package', () => {
 
     expect(targetEntry('NotificationService')![0]).toBe(uuid);
     expect(buildSetting('NotificationService', 'DEVELOPMENT_TEAM')).toEqual(teamBefore);
-    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.3.1']);
+    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.0.0 up to next major']);
     expect(logger.error).not.toHaveBeenCalled();
   });
 
@@ -220,7 +271,7 @@ describe('Notification Service Extension Swift package', () => {
 
     await runNseMod('apn', false);
 
-    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.3.1']);
+    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.0.0 up to next major']);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('npx expo prebuild --clean'));
   });
 
@@ -234,7 +285,7 @@ describe('Notification Service Extension Swift package', () => {
 
     await runNseMod('apn');
 
-    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.3.1']);
+    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.0.0 up to next major']);
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('the push provider is now apn, but the extension was generated for fcm')
     );
@@ -247,7 +298,48 @@ describe('Notification Service Extension Swift package', () => {
 
     expect(objectsOf('PBXNativeTarget').filter(([, t]) => String(t.name).replace(/"/g, '') === 'NotificationService'))
       .toHaveLength(1);
-    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.3.1']);
+    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.0.0 up to next major']);
+  });
+
+  // The Podfile mod runs after this one and drops a 4.x extension's pods; a link failure that was only
+  // logged left a prebuild that reported success for an extension that can't compile.
+  it('fails the prebuild when the extension can\'t be linked', async () => {
+    setUpProject('vanilla.pbxproj', '~> 5.3');
+
+    await expect(runNseMod('apn')).rejects.toThrow(
+      /Adding the Customer.io Notification Service Extension failed: .*exact version/
+    );
+  });
+
+  // A 4.x project whose extension source moved: its Podfile block still names the provider.
+  it("takes the provider from the 4.x Podfile when the extension's source moved and useRichPush is off", async () => {
+    setUpProject('with_existing_nse.pbxproj');
+    const [uuid] = targetEntry('NotificationService')!;
+    const targets = mockProject.hash.project.objects.PBXNativeTarget;
+    targets[uuid].name = 'NotificationService';
+    targets[`${uuid}_comment`] = 'NotificationService';
+    fs.writeFileSync(
+      path.join(mockProjectRoot, 'ios', 'Podfile'),
+      "# --- CustomerIO Notification START ---\ntarget 'NotificationService' do\n" +
+        "  pod 'customerio-reactnative-richpush/fcm', :path => '../node_modules/customerio-reactnative'\nend\n" +
+        '# --- CustomerIO Notification END ---\n'
+    );
+
+    await runNseMod('apn', false);
+
+    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.0.0 up to next major']);
+  });
+
+  it("says it can't link an extension whose provider nothing records", async () => {
+    setUpProject('with_existing_nse.pbxproj');
+    const [uuid] = targetEntry('NotificationService')!;
+    const targets = mockProject.hash.project.objects.PBXNativeTarget;
+    targets[uuid].name = 'NotificationService';
+    targets[`${uuid}_comment`] = 'NotificationService';
+
+    await runNseMod('apn', false);
+
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("can't tell which push module"));
   });
 
   it('adds nothing when useRichPush is off and there is no extension', async () => {
@@ -294,5 +386,22 @@ describe('App target Firebase', () => {
     await (withCioFirebaseMessaging(config) as unknown as Promise<unknown>);
 
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('useFirebaseFromApp to true'));
+  });
+});
+
+describe('Podfile decision: keep the 4.x extension pod until the extension is linked', () => {
+  it('keeps it while a NotificationService extension links no Customer.io push module', async () => {
+    setUpProject('with_existing_nse.pbxproj');
+    expect(notificationServiceLacksPushModule(mockProject)).toBe(true);
+
+    await runNseMod('fcm');
+
+    expect(notificationServiceLacksPushModule(mockProject)).toBe(false);
+  });
+
+  it('has nothing to keep without a NotificationService extension', () => {
+    setUpProject('vanilla.pbxproj');
+
+    expect(notificationServiceLacksPushModule(mockProject)).toBe(false);
   });
 });

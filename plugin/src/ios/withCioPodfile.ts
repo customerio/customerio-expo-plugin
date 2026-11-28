@@ -1,10 +1,13 @@
-import type { ConfigPlugin } from '@expo/config-plugins';
-import { withPodfile } from '@expo/config-plugins';
+import type { ConfigPlugin, XcodeProject } from '@expo/config-plugins';
+import { IOSConfig, withPodfile } from '@expo/config-plugins';
 
 import {
   applyCioPodfileChanges,
   type CioModuleSwitches,
+  LEGACY_NOTIFICATION_BLOCK_START,
 } from '../helpers/utils/injectCIOPodfileCode';
+import { CIO_NOTIFICATION_TARGET_NAME } from '../helpers/constants/ios';
+import { linkedSwiftPackageProducts } from '../helpers/utils/xcodeSwiftPackages';
 import { logger } from '../utils/logger';
 import { assertRNSDKUsesSwiftPackages } from '../utils/resolveRNSDK';
 
@@ -15,14 +18,46 @@ import { assertRNSDKUsesSwiftPackages } from '../utils/resolveRNSDK';
  */
 export const withCioPodfile: ConfigPlugin<CioModuleSwitches> = (config, switches) => {
   return withPodfile(config, (podfileConfig) => {
-    assertRNSDKUsesSwiftPackages(podfileConfig.modRequest.projectRoot);
+    const { projectRoot } = podfileConfig.modRequest;
+    assertRNSDKUsesSwiftPackages(projectRoot);
+    const keepLegacyNotificationBlock =
+      podfileConfig.modResults.contents.includes(LEGACY_NOTIFICATION_BLOCK_START) &&
+      notificationServiceNotYetLinked(projectRoot);
+    if (keepLegacyNotificationBlock) {
+      logger.warn(
+        `The ${CIO_NOTIFICATION_TARGET_NAME} extension isn't linked to the Customer.io Swift package, so ` +
+          "Customer.io kept its earlier pod in ios/Podfile. Run `npx expo prebuild --clean --platform ios` " +
+          'to regenerate the extension.'
+      );
+    }
     podfileConfig.modResults.contents = applyCioPodfileChanges(
       podfileConfig.modResults.contents,
-      switches
+      switches,
+      { keepLegacyNotificationBlock }
     );
     return podfileConfig;
   });
 };
+
+/**
+ * True when the app has a NotificationService extension that links no Customer.io push module from the
+ * Swift package. Expo runs this Podfile mod after the Xcode project mod, so the project on disk already
+ * has whatever link the extension mod added. Exported for tests.
+ */
+export function notificationServiceLacksPushModule(project: XcodeProject): boolean {
+  const products = linkedSwiftPackageProducts(project, CIO_NOTIFICATION_TARGET_NAME);
+  return products !== undefined && !products.some((name) => /^MessagingPush(APN|FCM)$/.test(name));
+}
+
+function notificationServiceNotYetLinked(projectRoot: string): boolean {
+  let project: XcodeProject;
+  try {
+    project = IOSConfig.XcodeUtils.getPbxproj(projectRoot);
+  } catch {
+    return false;
+  }
+  return notificationServiceLacksPushModule(project);
+}
 
 /**
  * Says that `ios.useFrameworks` no longer does anything. In a mod, so it prints once per prebuild:
