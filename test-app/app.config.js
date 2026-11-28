@@ -33,19 +33,32 @@ const withFidFirebaseMessaging = (config) =>
 // which hides the mismatch. See shared-swift-pod/CioSharedSwiftPod.podspec.
 const SHARED_SWIFT_POD = "  pod 'CioSharedSwiftPod', :path => '../shared-swift-pod'";
 
-// Runs after the Customer.io plugin has written the NotificationService block to the Podfile.
+// The Customer.io plugin adds no NotificationService target to the Podfile (the extension links the
+// Customer.io iOS SDK as a Swift package), so add one the way an app with its own extension pods
+// would. CocoaPods needs the extension's linkage to match the app's.
+const NSE_PODFILE_TARGET = [
+  '',
+  "target 'NotificationService' do",
+  "  use_frameworks! :linkage => podfile_properties['ios.useFrameworks'].to_sym if podfile_properties['ios.useFrameworks']",
+  'end',
+  '',
+].join('\n');
+
+// Runs after the Customer.io plugin has written its Podfile changes.
 const withSharedSwiftPod = (config) =>
   withFinalizedMod(config, [
     'ios',
     async (cfg) => {
       const podfile = path.join(cfg.modRequest.platformProjectRoot, 'Podfile');
-      // Drop previous copies first: an incremental prebuild rewrites the plugin's NotificationService
-      // block, which removes this line from that target but leaves it in the app target.
+      // Drop previous copies first, so an incremental prebuild doesn't add the line twice.
       let contents = fs
         .readFileSync(podfile, 'utf8')
         .split('\n')
         .filter((line) => !line.includes('CioSharedSwiftPod'))
         .join('\n');
+      if (!/^target 'NotificationService' do$/m.test(contents)) {
+        contents = `${contents.replace(/\n*$/, '\n')}${NSE_PODFILE_TARGET}`;
+      }
       for (const target of [cfg.modRequest.projectName, 'NotificationService']) {
         const targetLine = new RegExp(`^target '${target}' do$`, 'm');
         // Fail loudly: a missing target would silently turn this regression guard off.

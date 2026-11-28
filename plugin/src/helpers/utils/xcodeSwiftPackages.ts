@@ -60,11 +60,6 @@ function findNativeTarget(objects: PbxObjects, targetName: string) {
   return uuid ? { uuid, target: targets[uuid] } : undefined;
 }
 
-/** True when the project has a native target with this name. */
-export function hasNativeTarget(project: XcodeProject, targetName: string): boolean {
-  return findNativeTarget(project.hash.project.objects, targetName) !== undefined;
-}
-
 /**
  * The app target's name: Expo names it after the project, so `projectName` when such a target
  * exists, otherwise the first application target.
