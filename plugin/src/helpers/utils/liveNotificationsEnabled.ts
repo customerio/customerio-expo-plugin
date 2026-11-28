@@ -9,7 +9,7 @@ import {
 
 /**
  * Whether to generate the iOS build-time setup for Live Notifications: the widget extension
- * target, the `NSSupportsLiveActivities` Info.plist key, and the Podfile subspec.
+ * target, the `NSSupportsLiveActivities` Info.plist key, and the Podfile switch.
  *
  * Two ways to turn it on, matching the two initialization paths:
  * - **Auto initialization** — `config.liveNotifications` is present. The types it lists are
@@ -52,7 +52,7 @@ export function isLiveNotificationsEnabled(
   }
 
   // A custom type on its own is enough: the widget extension renders the app's own SwiftUI, and the
-  // app still needs the Info.plist key and the Podfile subspec for it. Turning it on here is also
+  // app still needs the Info.plist key and the Podfile switch for it. Turning it on here is also
   // what surfaces a `customType` configured without a `customWidget` to render it, rather than
   // silently producing nothing.
   //
@@ -66,11 +66,11 @@ export function isLiveNotificationsEnabled(
  * when the feature is off.
  *
  * Two different inputs decide what gets generated: `isLiveNotificationsEnabled` gates the build-time
- * artifacts (iOS widget target, `NSSupportsLiveActivities`, the `liveactivities` pod subspec), while
+ * artifacts (iOS widget target, `NSSupportsLiveActivities`, the Live Activities Podfile switch), while
  * the native registration in the generated initializer comes straight from `config.liveNotifications`.
  * They have to agree. An explicit `enabled: false` turns the artifacts off, and leaving the
  * registration in place would emit `import CioLiveActivities` and a `LiveActivitiesModule` against a
- * pod that is no longer linked — an iOS compile failure — while Android would go on registering the
+ * module that is no longer linked — an iOS compile failure — while Android would go on registering the
  * types at runtime, so the opt-out wouldn't opt out of anything.
  *
  * Returns the config unchanged whenever the feature is on, or when there is nothing to strip.

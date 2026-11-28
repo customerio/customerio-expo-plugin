@@ -227,7 +227,7 @@ export type NativeSDKConfig = {
 };
 
 /**
- * Location is off by default. When true, enables the Customer.io SDK location native module (iOS Podfile location subspec,
+ * Location is off by default. When true, enables the Customer.io SDK location native module (iOS Podfile switch,
  * Android gradle.properties flag). Permissions and privacy keys (Info.plist, AndroidManifest)
  * remain the host app's responsibility.
  * @public
@@ -237,7 +237,7 @@ export type CustomerIOPluginLocationOptions = {
 };
 
 /**
- * Geofence is off by default. When true, enables the Customer.io SDK geofence native module (iOS Podfile geofence subspec,
+ * Geofence is off by default. When true, enables the Customer.io SDK geofence native module (iOS Podfile switch,
  * Android gradle.properties flag) and injects the iOS AppDelegate background-delivery bootstrap. Geofence implies location,
  * so enabling it also enables the location module. Permissions and privacy keys (Info.plist, AndroidManifest)
  * remain the host app's responsibility.
@@ -271,12 +271,12 @@ export type CustomerIOPluginOptions = {
   android: CustomerIOPluginOptionsAndroid;
   ios: CustomerIOPluginOptionsIOS;
   /**
-   * Location is off by default. When location.enabled is true, the plugin adds SDK build-time setup (Podfile location subspec,
+   * Location is off by default. When location.enabled is true, the plugin adds SDK build-time setup (Podfile switch,
    * gradle.properties). Host apps must add their own location permissions and privacy usage strings.
    */
   location?: CustomerIOPluginLocationOptions;
   /**
-   * Geofence is off by default. When geofence.enabled is true, the plugin adds SDK build-time setup (Podfile geofence subspec,
+   * Geofence is off by default. When geofence.enabled is true, the plugin adds SDK build-time setup (Podfile switch,
    * gradle.properties) and the iOS AppDelegate background-delivery bootstrap. Geofence implies location. Host apps must add
    * their own location permissions and privacy usage strings.
    */
@@ -299,8 +299,8 @@ export type CustomerIOPluginOptions = {
 
 /**
  * Live Notifications build-time setup, off by default. When enabled the plugin sets
- * `NSSupportsLiveActivities` in the host Info.plist, adds the `liveactivities` pod subspec to the
- * host app, and injects a WidgetKit app-extension target that renders the SDK's built-in Live
+ * `NSSupportsLiveActivities` in the host Info.plist, turns on the Live Activities module with a
+ * Podfile switch, and injects a WidgetKit app-extension target that renders the SDK's built-in Live
  * Activity templates. Requires iOS 16.2+. Android needs no build-time setup.
  *
  * A custom (app-defined) template is rendered by that same generated target: name it with
@@ -316,7 +316,7 @@ export type CustomerIOPluginOptions = {
 export type CustomerIOPluginLiveNotificationsOptions = {
   /**
    * Turn on Live Notifications build-time setup (iOS widget extension, the
-   * `NSSupportsLiveActivities` Info.plist key, and the Podfile subspec).
+   * `NSSupportsLiveActivities` Info.plist key, and the Podfile switch).
    *
    * Only needed when you initialize the SDK from JavaScript. With auto
    * initialization, `config.liveNotifications` implies this and you can omit it.
@@ -414,7 +414,7 @@ export type LiveNotificationBranding = {
  * the widget has nothing to draw for that type.
  *
  * Write a plain WidgetKit widget over the SDK's `CIOCustomAttributes` (shipped by the native iOS
- * SDK, so there is no extra pod to add and no attributes type for you to define):
+ * SDK, so there is no extra dependency to add and no attributes type for you to define):
  *
  * ```swift
  * import CioLiveActivities_Attributes

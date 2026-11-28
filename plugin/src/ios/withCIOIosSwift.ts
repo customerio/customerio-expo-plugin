@@ -837,7 +837,7 @@ function enableLiveActivityImport(contents: string): string {
   )}`;
 }
 
-/** Keep a generated import compilable after the Live Activities subspec is removed. */
+/** Keep a generated import compilable after the Live Activities module is turned off. */
 function disableLiveActivityImport(contents: string): string {
   const conditionalImport = conditionalLiveActivityImportMatch(contents);
   const unconditionalImport = unconditionalLiveActivityImportMatch(contents);
