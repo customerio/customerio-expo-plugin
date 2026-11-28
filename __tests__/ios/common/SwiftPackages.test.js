@@ -1,4 +1,5 @@
 const { testAppPath, testAppName } = require("../../utils");
+const { isLiveNotificationsEnabled } = require("../../../plugin/src/helpers/utils/liveNotificationsEnabled");
 const fs = require("fs-extra");
 const path = require("path");
 const xcode = require("xcode");
@@ -10,6 +11,10 @@ const appJson = require(path.join(testProjectPath, "app.json"));
 const plugin = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === "customerio-expo-plugin")[1];
 const provider = plugin.ios.pushNotification.provider;
 const ownsFirebase = provider === "fcm" && plugin.ios.pushNotification.useFirebaseFromApp !== true;
+// Which extensions exist follows the app's own plugin config: test-app has both, while the compatibility
+// workflows' default config has rich push and no Live Notifications.
+const richPush = plugin.ios.pushNotification.useRichPush === true;
+const liveActivities = isLiveNotificationsEnabled(plugin.liveNotifications, plugin.config);
 
 const project = xcode.project(pbxprojPath);
 project.parseSync();
@@ -17,9 +22,13 @@ const objects = project.hash.project.objects;
 const entries = (isa) => Object.entries(objects[isa] || {}).filter(([key]) => !key.endsWith("_comment"));
 const unquote = (value) => String(value).replace(/"/g, "");
 
-/** `Product @ repository` for each Swift package product the target links. */
+/** `Product @ repository` for each Swift package product the target links, or undefined without the target. */
 const linkedProducts = (targetName) => {
-    const [, target] = entries("PBXNativeTarget").find(([, t]) => unquote(t.name) === targetName);
+    const found = entries("PBXNativeTarget").find(([, t]) => unquote(t.name) === targetName);
+    if (!found) {
+        return undefined;
+    }
+    const [, target] = found;
     const phase = target.buildPhases.map((p) => (objects.PBXFrameworksBuildPhase || {})[p.value]).find(Boolean);
     return phase.files
         .map((f) => objects.PBXBuildFile[f.value])
@@ -40,7 +49,10 @@ test("customerio-ios is referenced once, up to the next major from the installed
     const references = entries("XCRemoteSwiftPackageReference").filter(([, r]) =>
         unquote(r.repositoryURL) === "https://github.com/customerio/customerio-ios.git"
     );
-    expect(references).toHaveLength(1);
+    expect(references).toHaveLength(richPush || liveActivities ? 1 : 0);
+    if (references.length === 0) {
+        return;
+    }
     const { kind, minimumVersion } = references[0][1].requirement;
     expect(kind).toBe("upToNextMajorVersion");
     expect(semver.major(minimumVersion)).toBe(semver.major(installedNativeVersion()));
@@ -49,13 +61,12 @@ test("customerio-ios is referenced once, up to the next major from the installed
 
 test("the extensions link the Customer.io products they import, once each", () => {
     const cio = "https://github.com/customerio/customerio-ios.git";
-    expect(linkedProducts("NotificationService")).toEqual([
-        `${provider === "fcm" ? "MessagingPushFCM" : "MessagingPushAPN"} @ ${cio}`,
-    ]);
-    expect(linkedProducts("CIOLiveActivityWidget")).toEqual([
-        `LiveActivities_Attributes @ ${cio}`,
-        `LiveActivities_Templates @ ${cio}`,
-    ]);
+    expect(linkedProducts("NotificationService")).toEqual(
+        richPush ? [`${provider === "fcm" ? "MessagingPushFCM" : "MessagingPushAPN"} @ ${cio}`] : undefined
+    );
+    expect(linkedProducts("CIOLiveActivityWidget")).toEqual(
+        liveActivities ? [`LiveActivities_Attributes @ ${cio}`, `LiveActivities_Templates @ ${cio}`] : undefined
+    );
 });
 
 test("the app target links FirebaseMessaging only when the plugin owns Firebase", () => {

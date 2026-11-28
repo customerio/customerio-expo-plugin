@@ -9,7 +9,6 @@ import {
 import { CIO_NOTIFICATION_TARGET_NAME } from '../helpers/constants/ios';
 import { linkedSwiftPackageProducts } from '../helpers/utils/xcodeSwiftPackages';
 import { logger } from '../utils/logger';
-import { assertRNSDKUsesSwiftPackages } from '../utils/resolveRNSDK';
 
 /**
  * Writes the Customer.io module switches into the Podfile and removes the pod blocks earlier plugin
@@ -19,7 +18,6 @@ import { assertRNSDKUsesSwiftPackages } from '../utils/resolveRNSDK';
 export const withCioPodfile: ConfigPlugin<CioModuleSwitches> = (config, switches) => {
   return withPodfile(config, (podfileConfig) => {
     const { projectRoot } = podfileConfig.modRequest;
-    assertRNSDKUsesSwiftPackages(projectRoot);
     const keepLegacyNotificationBlock =
       podfileConfig.modResults.contents.includes(LEGACY_NOTIFICATION_BLOCK_START) &&
       notificationServiceNotYetLinked(projectRoot);

@@ -34,6 +34,7 @@ import { withGeofenceAppDelegate } from './withGeofenceAppDelegate';
 import { withGoogleServicesJsonFile } from './withGoogleServicesJsonFile';
 import { withLiveActivityInfoPlist } from './withLiveActivityInfoPlist';
 import { withCioNotificationsXcodeProject } from './withNotificationsXcodeProject';
+import { withRNSDKVersionCheck } from './withRNSDKVersionCheck';
 import {
   withCioPodfile,
   withUseFrameworksDeprecationWarning,
@@ -62,6 +63,8 @@ export function withCIOIos(
     liveNotifications,
     sdkConfig
   );
+
+  config = withRNSDKVersionCheck(config);
 
   // Location, geofence and Live Notifications reach iOS as Podfile switches that tell the
   // customerio-reactnative podspec which Customer.io modules to link. Written on every prebuild,

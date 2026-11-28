@@ -118,9 +118,15 @@ const GENERATED_LINE = /^\s*(target\s+['"][^'"]+['"]\s+do|use_frameworks!.*|end)
 // A line's code without its `# comment` (pod arguments never contain ` #`).
 const code = (line: string) => line.replace(/(^|\s)#.*$/, '').trimEnd();
 
+// How many brackets a line of code leaves open, not counting any inside a quoted string.
+const openBrackets = (line: string) => {
+  const unquoted = line.replace(/'[^']*'|"[^"]*"/g, '');
+  return (unquoted.match(/[([{]/g) ?? []).length - (unquoted.match(/[)\]}]/g) ?? []).length;
+};
+
 /**
  * Lines of a block without its Customer.io `pod` declarations, each removed whole: a declaration
- * continues onto the next line after a trailing comma or backslash, or while a parenthesis is open.
+ * continues onto the next line after a trailing comma or backslash, or while a bracket is open.
  */
 function withoutCustomerIOPods(lines: string[]): string[] {
   const kept: string[] = [];
@@ -132,7 +138,7 @@ function withoutCustomerIOPods(lines: string[]): string[] {
     let depth = 0;
     for (;;) {
       const line = code(lines[i]);
-      depth += (line.match(/\(/g) ?? []).length - (line.match(/\)/g) ?? []).length;
+      depth += openBrackets(line);
       const continues = depth > 0 || /[,\\]$/.test(line);
       if (!continues || i + 1 >= lines.length) break;
       i++;

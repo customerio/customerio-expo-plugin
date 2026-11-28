@@ -10,7 +10,10 @@ import {
 } from '../helpers/constants/ios';
 import { escapeForStringLiteral, resolveRegion } from '../helpers/utils/cdpApiKey';
 import { replaceCodeByRegex } from '../helpers/utils/codeInjection';
-import { addCustomerIOiOSProducts } from '../helpers/utils/xcodeSwiftPackages';
+import {
+  addCustomerIOiOSProducts,
+  linkedSwiftPackageProducts,
+} from '../helpers/utils/xcodeSwiftPackages';
 import type { CustomerIOPluginOptionsIOS, RichPushConfig } from '../types/cio-types';
 import { logger } from '../utils/logger';
 import { getIosNativeFilesPath } from '../utils/plugin';
@@ -158,6 +161,16 @@ export function migrateLegacyNseSwiftVersion(xcodeProject: XcodeProject): void {
 }
 
 /**
+ * The `xcode` library writes a new target's name quoted, and CocoaPods rewrites it unquoted, so a
+ * project prebuilt again before `pod install` has the quoted form.
+ */
+const hasNotificationServiceTarget = (xcodeProject: XcodeProject): boolean =>
+  Boolean(
+    xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME) ??
+      xcodeProject.pbxTargetByName(`"${CIO_NOTIFICATION_TARGET_NAME}"`)
+  );
+
+/**
  * Mutates the parsed XcodeProject to register the rich-push NotificationService
  * extension target: creates a PBXGroup for its files, registers the group under
  * the project's top-level group, adds the app_extension target, wires three
@@ -170,16 +183,6 @@ export function migrateLegacyNseSwiftVersion(xcodeProject: XcodeProject): void {
  * Idempotent — if a target named `CIO_NOTIFICATION_TARGET_NAME` is already present, only the
  * legacy Swift version is migrated (see `migrateLegacyNseSwiftVersion`).
  */
-/**
- * The `xcode` library writes a new target's name quoted, and CocoaPods rewrites it unquoted, so a
- * project prebuilt again before `pod install` has the quoted form.
- */
-const hasNotificationServiceTarget = (xcodeProject: XcodeProject): boolean =>
-  Boolean(
-    xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME) ??
-      xcodeProject.pbxTargetByName(`"${CIO_NOTIFICATION_TARGET_NAME}"`)
-  );
-
 export function addNotificationServiceExtensionToXcodeProject(
   xcodeProject: XcodeProject,
   options: AddNseTargetToXcodeProjectOptions,
@@ -292,15 +295,22 @@ const linkNseSwiftPackage = (
  * The push provider an existing extension was generated for, from the module its NotificationService.swift
  * imports. Prebuild only creates the extension's files once, so a later provider change doesn't reach it.
  */
-const existingNseProvider = (iosPath: string): 'apn' | 'fcm' | undefined => {
+const existingNseProvider = (
+  iosPath: string,
+  xcodeProject: XcodeProject,
+): 'apn' | 'fcm' | undefined => {
   const sourcePath = `${iosPath}/${CIO_NOTIFICATION_TARGET_NAME}/NotificationService.swift`;
   if (FileManagement.exists(sourcePath)) {
     const source = FileManagement.readFile(sourcePath);
     if (/^\s*import\s+CioMessagingPushFCM\b/m.test(source)) return 'fcm';
     if (/^\s*import\s+CioMessagingPushAPN\b/m.test(source)) return 'apn';
   }
-  // The source may have moved. A 4.x project still has its extension's pod in the Podfile: this mod
-  // runs before the Podfile mod, which only drops that pod once the extension links the package.
+  // The source may have moved. Then the push module an earlier 5.x prebuild linked records it, and a 4.x
+  // project still has its extension's pod in the Podfile: this mod runs before the Podfile mod, which only
+  // drops that pod once the extension links the package.
+  const linked = linkedSwiftPackageProducts(xcodeProject, CIO_NOTIFICATION_TARGET_NAME) ?? [];
+  if (linked.includes('MessagingPushFCM')) return 'fcm';
+  if (linked.includes('MessagingPushAPN')) return 'apn';
   return legacyNseProvider(`${iosPath}/Podfile`);
 };
 
@@ -322,7 +332,7 @@ const legacyNseProvider = (podfilePath: string): 'apn' | 'fcm' | undefined => {
 const linkExistingNse = (options: CustomerIOPluginOptionsIOS, xcodeProject: XcodeProject) => {
   const configured = isFcmPushProvider(options) ? 'fcm' : 'apn';
   const richPush = options.pushNotification?.useRichPush === true;
-  const provider = existingNseProvider(options.iosPath) ?? (richPush ? configured : undefined);
+  const provider = existingNseProvider(options.iosPath, xcodeProject) ?? (richPush ? configured : undefined);
   if (!provider) {
     logger.warn(
       `ios.pushNotification.useRichPush is off, and Customer.io can't tell which push module the ` +

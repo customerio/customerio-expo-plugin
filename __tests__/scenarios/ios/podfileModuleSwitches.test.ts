@@ -244,6 +244,15 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
     [
       "  pod 'customerio-reactnative-richpush/fcm', \\\n    :path => '../node_modules/customerio-reactnative' # rich push",
     ],
+    [
+      "  pod 'customerio-reactnative-richpush/fcm', :path => '../node_modules/customerio-reactnative', :configurations => [\n    'Debug',\n    'Release'\n  ]",
+    ],
+    [
+      "  pod 'customerio-reactnative-richpush/fcm', :path => '../node_modules/customerio-reactnative', :inhibit_warnings => {\n    :all => true\n  }",
+    ],
+    [
+      "  pod 'customerio-reactnative-richpush/fcm', :path => '../node_modules/customerio-reactnative(',\n    :configurations => ['Release']",
+    ],
   ])(
     'removes a Customer.io pod declared over several lines, whole: %j',
     (declaration) => {

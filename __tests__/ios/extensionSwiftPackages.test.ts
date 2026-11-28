@@ -106,6 +106,16 @@ const swiftPackageLinks = (targetName: string) => {
     });
 };
 
+// The fixture keeps the quoted name the `xcode` library writes for a new target. A project that has been
+// through `pod install` has it unquoted.
+const unquoteNseTargetName = () => {
+  const [uuid] = targetEntry('NotificationService')!;
+  const targets = mockProject.hash.project.objects.PBXNativeTarget;
+  targets[uuid].name = 'NotificationService';
+  targets[`${uuid}_comment`] = 'NotificationService';
+  return uuid;
+};
+
 const buildSetting = (targetName: string, key: string) =>
   objectsOf('XCBuildConfiguration')
     .filter(([, c]) => String(c.buildSettings?.PRODUCT_NAME).replace(/"/g, '') === targetName)
@@ -241,12 +251,7 @@ describe('Notification Service Extension Swift package', () => {
 
   it('adds the package to an extension an earlier plugin version created, keeping its settings', async () => {
     setUpProject('with_existing_nse.pbxproj');
-    const [uuid] = targetEntry('NotificationService')!;
-    // The fixture keeps the quoted name the `xcode` library writes for a new target. A 4.x project
-    // has been through `pod install`, which rewrites it unquoted.
-    const targets = mockProject.hash.project.objects.PBXNativeTarget;
-    targets[uuid].name = 'NotificationService';
-    targets[`${uuid}_comment`] = 'NotificationService';
+    const uuid = unquoteNseTargetName();
     const teamBefore = buildSetting('NotificationService', 'DEVELOPMENT_TEAM');
 
     await runNseMod('fcm');
@@ -261,10 +266,7 @@ describe('Notification Service Extension Swift package', () => {
   // push module its source imports stays linked for the same reason.
   it('keeps an extension from an earlier prebuild building when useRichPush is turned off', async () => {
     setUpProject('with_existing_nse.pbxproj');
-    const [uuid] = targetEntry('NotificationService')!;
-    const targets = mockProject.hash.project.objects.PBXNativeTarget;
-    targets[uuid].name = 'NotificationService';
-    targets[`${uuid}_comment`] = 'NotificationService';
+    unquoteNseTargetName();
     const nseDir = path.join(mockProjectRoot, 'ios', 'NotificationService');
     fs.mkdirSync(nseDir);
     fs.writeFileSync(path.join(nseDir, 'NotificationService.swift'), 'import Foundation\nimport CioMessagingPushFCM\n');
@@ -314,10 +316,7 @@ describe('Notification Service Extension Swift package', () => {
   // A 4.x project whose extension source moved: its Podfile block still names the provider.
   it("takes the provider from the 4.x Podfile when the extension's source moved and useRichPush is off", async () => {
     setUpProject('with_existing_nse.pbxproj');
-    const [uuid] = targetEntry('NotificationService')!;
-    const targets = mockProject.hash.project.objects.PBXNativeTarget;
-    targets[uuid].name = 'NotificationService';
-    targets[`${uuid}_comment`] = 'NotificationService';
+    unquoteNseTargetName();
     fs.writeFileSync(
       path.join(mockProjectRoot, 'ios', 'Podfile'),
       "# --- CustomerIO Notification START ---\ntarget 'NotificationService' do\n" +
@@ -330,12 +329,51 @@ describe('Notification Service Extension Swift package', () => {
     expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.0.0 up to next major']);
   });
 
+  // After the first 5.x prebuild the 4.x Podfile block is gone, and the push module the extension links is
+  // the only record of what its moved source imports.
+  it("keeps the push module an earlier prebuild linked when the extension's source moved", async () => {
+    setUpProject('with_existing_nse.pbxproj');
+    unquoteNseTargetName();
+    const podfile = path.join(mockProjectRoot, 'ios', 'Podfile');
+    fs.writeFileSync(
+      podfile,
+      "# --- CustomerIO Notification START ---\ntarget 'NotificationService' do\n" +
+        "  pod 'customerio-reactnative-richpush/apn', :path => '../node_modules/customerio-reactnative'\nend\n" +
+        '# --- CustomerIO Notification END ---\n'
+    );
+    await runNseMod('fcm');
+    fs.writeFileSync(podfile, '');
+    jest.clearAllMocks();
+
+    await runNseMod('fcm');
+
+    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushAPN @ 5.0.0 up to next major']);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('the push provider is now fcm, but the extension was generated for apn')
+    );
+  });
+
+  // With no widget, the extension is the only thing that moves the shared customerio-ios requirement.
+  it("moves a retained extension's requirement with the pin when its source moved and useRichPush is off", async () => {
+    setUpProject('with_existing_nse.pbxproj');
+    unquoteNseTargetName();
+    await runNseMod('apn');
+    const [[uuid]] = objectsOf('XCRemoteSwiftPackageReference');
+    mockProject.hash.project.objects.XCRemoteSwiftPackageReference[uuid].requirement = {
+      kind: 'exactVersion',
+      version: '5.3.1',
+    };
+    setNativeVersion('= 6.0.0');
+
+    await runNseMod('apn', false);
+
+    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushAPN @ 6.0.0 up to next major']);
+    expect(logger.warn).not.toHaveBeenCalledWith(expect.stringContaining("can't tell which push module"));
+  });
+
   it("says it can't link an extension whose provider nothing records", async () => {
     setUpProject('with_existing_nse.pbxproj');
-    const [uuid] = targetEntry('NotificationService')!;
-    const targets = mockProject.hash.project.objects.PBXNativeTarget;
-    targets[uuid].name = 'NotificationService';
-    targets[`${uuid}_comment`] = 'NotificationService';
+    unquoteNseTargetName();
 
     await runNseMod('apn', false);
 
