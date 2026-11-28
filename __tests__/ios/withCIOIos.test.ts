@@ -478,6 +478,28 @@ describe('withCIOIos', () => {
   });
 });
 
+describe('ios.useFrameworks', () => {
+  const config = { name: 'Test App', slug: 'test-app', sdkVersion: '58.0.0' };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('warns that it no longer has any effect when set', () => {
+    withCIOIos(config, undefined, { iosPath: '/test/ios', useFrameworks: 'static' });
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      'ios.useFrameworks no longer has any effect and can be removed. Set linkage with expo-build-properties (ios.useFrameworks).'
+    );
+  });
+
+  it('says nothing when it is not set', () => {
+    withCIOIos(config, undefined, { iosPath: '/test/ios' });
+
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+});
+
 describe('Firebase for the fcm provider', () => {
   const config = { name: 'Test App', slug: 'test-app', sdkVersion: '55.0.0' };
 

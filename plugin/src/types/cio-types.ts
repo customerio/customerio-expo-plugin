@@ -22,6 +22,10 @@ export type CustomerIOPluginOptionsIOS = {
   appleTeamId?: string;
   appName?: string;
 
+  /**
+   * @deprecated No longer has any effect. The plugin installs no Customer.io pods, so the extensions
+   * need no linkage of their own. Set the app's linkage with `expo-build-properties` (`ios.useFrameworks`).
+   */
   useFrameworks?: 'static' | 'dynamic';
 
   /**

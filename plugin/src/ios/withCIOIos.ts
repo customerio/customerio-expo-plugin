@@ -70,6 +70,11 @@ export function withCIOIos(
   if (platformConfig) {
     validateIosOptions(platformConfig);
   }
+  if (platformConfig?.useFrameworks !== undefined) {
+    logger.warn(
+      'ios.useFrameworks no longer has any effect and can be removed. Set linkage with expo-build-properties (ios.useFrameworks).'
+    );
+  }
   if (
     platformConfig?.acknowledgedDeepLinkRouting === true &&
     !usesSceneLifecycle

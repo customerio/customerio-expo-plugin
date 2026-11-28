@@ -2,7 +2,8 @@
 
 Version 5.0 works with customerio-reactnative 8.0, which gets the native Customer.io iOS SDK
 (customerio-ios) from its Swift package instead of from CocoaPods pods. Your app keeps building with
-CocoaPods, on EAS Build too. Android, the JavaScript API and the plugin options don't change.
+CocoaPods, on EAS Build too. Android and the JavaScript API don't change, and neither do the plugin
+options, apart from `ios.useFrameworks` (below).
 
 ## What changed
 
@@ -32,6 +33,10 @@ CocoaPods, on EAS Build too. Android, the JavaScript API and the plugin options 
   `ios.pushNotification.useFirebaseFromApp`, the plugin adds FirebaseMessaging from
   `https://github.com/firebase/firebase-ios-sdk.git` (8.7.0 up to, not including, 14.0.0, the range 4.x
   allowed) to the app target, in place of the Firebase pods 4.x installed.
+
+- **`ios.useFrameworks` in the plugin options no longer does anything.** It only set the linkage of
+  the extension targets' pods, and there are none now. Remove it; prebuild warns while it's set. Keep
+  setting your app's linkage with `expo-build-properties` (`ios.useFrameworks`), as before.
 
 ## Upgrade an app that doesn't commit `ios/`
 
