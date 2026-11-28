@@ -34,7 +34,9 @@ describe('React Native Firebase with the fcm provider', () => {
     await run(project({ withReactNativeFirebase: true }));
 
     expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('useFirebaseFromApp to true'));
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/useFirebaseFromApp to true and add @react-native-firebase\/messaging.*CocoaPods.*leave it unset/)
+    );
   });
 
   it('says nothing without React Native Firebase', async () => {

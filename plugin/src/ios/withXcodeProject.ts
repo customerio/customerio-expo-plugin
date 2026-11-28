@@ -56,9 +56,10 @@ export const withCioPushDisableGuard: ConfigPlugin = (config) => {
 };
 
 /**
- * The fcm provider without `useFirebaseFromApp` has customerio-reactnative add FirebaseMessaging. An app
- * with React Native Firebase already has Firebase, and in React Native Firebase's Swift Package Manager
- * mode the two copies fail the build. Says so once per prebuild.
+ * The fcm provider without `useFirebaseFromApp` has customerio-reactnative add FirebaseMessaging as a pod.
+ * React Native Firebase on CocoaPods shares those pods, but in its Swift Package Manager mode the app gets
+ * two copies of Firebase and fails to build. Which mode it uses isn't known at prebuild, so this says when
+ * each applies, once per prebuild.
  */
 export const withReactNativeFirebaseWarning: ConfigPlugin = (config) => {
   return withDangerousMod(config, [
@@ -66,9 +67,10 @@ export const withReactNativeFirebaseWarning: ConfigPlugin = (config) => {
     (modConfig) => {
       if (hasReactNativeFirebase(modConfig.modRequest.projectRoot)) {
         logger.warn(
-          'React Native Firebase is installed, so the app already has Firebase. Set ' +
-            'ios.pushNotification.useFirebaseFromApp to true: without it customerio-reactnative adds its own ' +
-            'FirebaseMessaging, and two copies of Firebase can fail the iOS build.'
+          'React Native Firebase is installed. In its Swift Package Manager mode (the default from 26.1, the ' +
+            'only mode from 27), set ios.pushNotification.useFirebaseFromApp to true and add ' +
+            '@react-native-firebase/messaging: otherwise customerio-reactnative adds a second copy of Firebase ' +
+            'and the iOS build fails. With React Native Firebase on CocoaPods ($RNFirebaseDisableSPM), leave it unset.'
         );
       }
       return modConfig;

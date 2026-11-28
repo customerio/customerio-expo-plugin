@@ -41,10 +41,14 @@ options, apart from `ios.useFrameworks` (below).
 - **FCM apps get Firebase as before.** Unless you set `ios.pushNotification.useFirebaseFromApp`,
   customerio-reactnative adds FirebaseMessaging (Firebase 12), as 4.x's `fcm` subspec did. Firebase pods
   in your Podfile, including React Native Firebase with `$RNFirebaseDisableSPM`, merge with it as they
-  did on 4.x.
+  did on 4.x. As on 4.x, Firebase's pods need `ios.useFrameworks` (`static` or `dynamic`) in
+  `expo-build-properties`: without it `pod install` stops with `The following Swift pods cannot yet be
+  integrated as static libraries`.
 - **With React Native Firebase in its Swift Package Manager mode, set `useFirebaseFromApp`, as on 4.x.**
   Otherwise the app links two copies of Firebase and fails to build; prebuild warns when React Native
-  Firebase is installed and `useFirebaseFromApp` isn't set. With it, customerio-reactnative adds no
+  Firebase is installed and `useFirebaseFromApp` isn't set. That mode also needs `ios.useFrameworks:
+  "dynamic"` in `expo-build-properties`, as React Native Firebase requires: with `static`, `pod install`
+  stops. With it, customerio-reactnative adds no
   Firebase and the Customer.io code finds your app's Firebase at runtime. Your app's Firebase has to
   include FirebaseMessaging (with React Native Firebase, `@react-native-firebase/messaging`): FCM push
   needs it, and without it the iOS build stops with `no such module 'FirebaseMessaging'`.
