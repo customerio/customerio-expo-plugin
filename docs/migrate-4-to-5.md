@@ -38,7 +38,9 @@ options, apart from `ios.useFrameworks` (below).
   unset, because CocoaPods merged them with the ones Customer.io added; on 5.0 the app would link two
   copies of Firebase and fail to build. With `useFirebaseFromApp`, the plugin adds no Firebase and the
   Customer.io code finds your app's Firebase at runtime. If an earlier 5.x prebuild added the plugin's
-  Firebase, the next prebuild takes it out again.
+  Firebase, the next prebuild takes it out again. Your app's Firebase has to include FirebaseMessaging
+  (with React Native Firebase, `@react-native-firebase/messaging`): FCM push needs it, and without it the
+  iOS build stops with `no such module 'FirebaseMessaging'`.
 
   ```json
   ["customerio-expo-plugin", { "ios": { "pushNotification": { "provider": "fcm", "useFirebaseFromApp": true } } }]
