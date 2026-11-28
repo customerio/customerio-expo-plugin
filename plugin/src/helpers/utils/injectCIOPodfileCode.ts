@@ -11,7 +11,17 @@ export type CioModuleSwitches = {
   /** Geofence needs the Location module too, so it turns location on as well. */
   geofenceEnabled: boolean;
   liveActivitiesEnabled: boolean;
+  /** The push module to link, as 7.x's push subspecs chose it. Absent when push is off: none is linked. */
+  pushProvider?: CioPushProvider;
 };
+
+/**
+ * `fcm-core` is FCM without Firebase of the SDK's own, for apps that set `useFirebaseFromApp`.
+ */
+export type CioPushProvider = 'apn' | 'fcm' | 'fcm-core';
+
+// The Podfile global the customerio-reactnative podspec reads to pick the push module.
+export const PUSH_PROVIDER_GLOBAL = '$customerio_push_provider';
 
 const SWITCHES_BLOCK_START = '# --- CustomerIO Module Switches START ---';
 const SWITCHES_BLOCK_END = '# --- CustomerIO Module Switches END ---';
@@ -38,6 +48,7 @@ export function buildModuleSwitchesBlock(switches: CioModuleSwitches): string {
     `$customerio_location_enabled = ${switches.locationEnabled || switches.geofenceEnabled}`,
     `$customerio_geofence_enabled = ${switches.geofenceEnabled}`,
     `$customerio_live_activities_enabled = ${switches.liveActivitiesEnabled}`,
+    ...(switches.pushProvider ? [`${PUSH_PROVIDER_GLOBAL} = '${switches.pushProvider}'`] : []),
     SWITCHES_BLOCK_END,
   ].join('\n');
 }

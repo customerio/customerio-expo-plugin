@@ -9,6 +9,7 @@ import type {
   CustomerIOPluginGeofenceOptions,
   NativeSDKConfig,
 } from '../types/cio-types';
+import type { CioPushProvider } from '../helpers/utils/injectCIOPodfileCode';
 import { isLiveNotificationsEnabled } from '../helpers/utils/liveNotificationsEnabled';
 import { mergeConfigWithEnvValues, resolveNseApiHost } from '../utils/config';
 import { logger } from '../utils/logger';
@@ -69,6 +70,7 @@ export function withCIOIos(
     locationEnabled,
     geofenceEnabled,
     liveActivitiesEnabled: liveNotificationsEnabled,
+    pushProvider: podfilePushProvider(platformConfig),
   });
 
   if (platformConfig) {
@@ -225,6 +227,23 @@ export function withCIOIos(
 
   return config;
 }
+
+/**
+ * The push module the app links, as 7.x's push subspecs chose it: `apn`, `fcm`, or `fcm-core` for FCM
+ * with the app's own Firebase. None without push, so the app links no push module.
+ */
+const podfilePushProvider = (
+  platformConfig: CustomerIOPluginOptionsIOS | undefined
+): CioPushProvider | undefined => {
+  const pushNotification = platformConfig?.pushNotification;
+  if (!pushNotification) {
+    return undefined;
+  }
+  if (!isFcmPushProvider(platformConfig)) {
+    return 'apn';
+  }
+  return pushNotification.useFirebaseFromApp === true ? 'fcm-core' : 'fcm';
+};
 
 /**  The basic purpose of this function is to centralize where we handle the deprecation
   by merging the deprecated properties into the new ios.pushNotification.* properties

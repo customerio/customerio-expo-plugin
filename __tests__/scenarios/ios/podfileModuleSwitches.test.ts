@@ -87,6 +87,23 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
     `);
   });
 
+  it.each(['apn', 'fcm', 'fcm-core'] as const)('writes the push provider %s with the switches', (pushProvider) => {
+    const next = applyCioPodfileChanges(expoPodfile, { ...OFF, pushProvider });
+
+    expect(next).toContain(
+      `$customerio_live_activities_enabled = false\n$customerio_push_provider = '${pushProvider}'\n# --- CustomerIO Module Switches END ---`
+    );
+  });
+
+  it('writes no push provider without push, and drops one an earlier prebuild wrote', () => {
+    const withPush = applyCioPodfileChanges(expoPodfile, { ...OFF, pushProvider: 'fcm' });
+
+    const next = applyCioPodfileChanges(withPush, OFF);
+
+    expect(next).not.toContain('$customerio_push_provider');
+    expect(next).toBe(applyCioPodfileChanges(expoPodfile, OFF));
+  });
+
   it('turns location on with geofence, since geofence needs the Location module', () => {
     const next = applyCioPodfileChanges(expoPodfile, { ...OFF, geofenceEnabled: true });
 

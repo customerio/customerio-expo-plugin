@@ -13,8 +13,8 @@ options, apart from `ios.useFrameworks` (below).
   Prebuild stops with a message if an older customerio-reactnative is installed.
 - **No Customer.io pod is installed.** The plugin no longer writes pod lines. React Native's
   autolinking adds the customerio-reactnative pod, and that pod adds customerio-ios as a Swift package.
-- **Optional iOS modules are Podfile switches.** The plugin writes this block at the top of
-  `ios/Podfile`, from your `location`, `geofence` and Live Notifications settings:
+- **Optional iOS modules and the push provider are Podfile switches.** The plugin writes this block at
+  the top of `ios/Podfile`, from your `location`, `geofence`, Live Notifications and push settings:
 
   ```ruby
   # --- CustomerIO Module Switches START ---
@@ -22,8 +22,13 @@ options, apart from `ios.useFrameworks` (below).
   $customerio_location_enabled = true
   $customerio_geofence_enabled = true
   $customerio_live_activities_enabled = true
+  $customerio_push_provider = 'fcm'
   # --- CustomerIO Module Switches END ---
   ```
+
+  As with 4.x, the app links only the push module of the provider it uses: `apn`, `fcm`, or `fcm-core`
+  for FCM with `useFirebaseFromApp`. Without `ios.pushNotification` there is no push line and no push
+  module.
 
 - **The extensions link customerio-ios as a Swift package.** The Notification Service Extension
   (rich push) and the Live Activity widget get `https://github.com/customerio/customerio-ios.git` in

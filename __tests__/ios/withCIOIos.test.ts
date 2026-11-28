@@ -153,7 +153,7 @@ describe('withCIOIos', () => {
     });
   });
 
-  const switches = (overrides: Partial<Record<string, boolean>> = {}) => ({
+  const switches = (overrides: Partial<Record<string, boolean | string>> = {}) => ({
     locationEnabled: false,
     geofenceEnabled: false,
     liveActivitiesEnabled: false,
@@ -203,7 +203,12 @@ describe('withCIOIos', () => {
 
       expect(mockWithCioPodfile).toHaveBeenCalledWith(
         mockConfig,
-        switches({ locationEnabled: true, geofenceEnabled: true, liveActivitiesEnabled: true })
+        switches({
+          locationEnabled: true,
+          geofenceEnabled: true,
+          liveActivitiesEnabled: true,
+          pushProvider: 'apn',
+        })
       );
     });
 
@@ -233,6 +238,29 @@ describe('withCIOIos', () => {
       );
 
       expect(mockWithCioPodfile).toHaveBeenCalledWith(mockConfig, switches());
+    });
+  });
+
+  // As 7.x's push subspecs did: the app links only the push module of the provider it picks, or none.
+  describe('push provider switch', () => {
+    const pushProvider = () => (mockWithCioPodfile.mock.calls[0][1] as { pushProvider?: string }).pushProvider;
+
+    it.each([
+      [{ provider: 'apn' as const }, 'apn'],
+      [{}, 'apn'],
+      [{ provider: 'fcm' as const }, 'fcm'],
+      [{ provider: 'fcm' as const, useFirebaseFromApp: true }, 'fcm-core'],
+      [{ provider: 'apn' as const, useFirebaseFromApp: true }, 'apn'],
+    ])('%j writes %s', (pushNotification, expected) => {
+      withCIOIos(mockConfig, undefined, { iosPath: '/test/ios', pushNotification });
+
+      expect(pushProvider()).toBe(expected);
+    });
+
+    it('writes none without push', () => {
+      withCIOIos(mockConfig, { cdpApiKey: 'key' }, { iosPath: '/test/ios' }, { enabled: true });
+
+      expect(pushProvider()).toBeUndefined();
     });
   });
 
@@ -366,7 +394,7 @@ describe('withCIOIos', () => {
 
       expect(mockWithCioPodfile).toHaveBeenCalledWith(
         mockConfig,
-        switches({ geofenceEnabled: true })
+        switches({ geofenceEnabled: true, pushProvider: 'apn' })
       );
       expect(mockWithGeofenceAppDelegate).toHaveBeenCalledTimes(1);
     });
@@ -410,7 +438,7 @@ describe('withCIOIos', () => {
       expect(mockWithCioLiveActivityWidgetXcodeProject).toHaveBeenCalledTimes(1);
       expect(mockWithCioPodfile).toHaveBeenCalledWith(
         mockConfig,
-        switches({ liveActivitiesEnabled: true })
+        switches({ liveActivitiesEnabled: true, pushProvider: 'apn' })
       );
     });
 
