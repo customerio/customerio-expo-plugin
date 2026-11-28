@@ -70,8 +70,9 @@ APP_VARIANT=fid npm run setup-test-app
 Both variants use the same app IDs, so only one can be installed at a time. When switching from
 `fid` back to the default variant, uninstall the app first: on Android the default variant uses an
 older firebase-messaging, which returns the cached FID instead of an FCM token. iOS needs
-FirebaseMessaging 12.19.0+; with an existing `Podfile.lock`, run `pod update FirebaseMessaging` in
-`test-app/ios`.
+FirebaseMessaging 12.19.0+, which a fresh resolve of the firebase-ios-sdk Swift package picks. If
+`test-app/ios/<App>.xcworkspace/xcshareddata/swiftpm/Package.resolved` pins an older version, delete
+it or use Xcode's File > Packages > Update to Latest Package Versions.
 
 ## Testing pnpm and monorepo layouts locally
 
