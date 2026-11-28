@@ -12,8 +12,22 @@ import {
   findApplicationTargetName,
   removeSwiftPackageProducts,
 } from '../helpers/utils/xcodeSwiftPackages';
+import { logger } from '../utils/logger';
 
 const PUSH_HANDLER_FILENAME = 'CioSdkAppDelegateHandler.swift';
+
+// The same probe as tryResolveRNSDK: the app's own node_modules first, then a hoisted install.
+function hasReactNativeFirebase(projectRoot: string): boolean {
+  const manifest = '@react-native-firebase/app/package.json';
+  if (fs.existsSync(path.join(projectRoot, 'node_modules', manifest))) {
+    return true;
+  }
+  try {
+    return Boolean(require('resolve-from').silent(projectRoot, manifest));
+  } catch {
+    return false;
+  }
+}
 
 const FIREBASE_MESSAGING_PACKAGE = {
   url: FIREBASE_IOS_SDK_PACKAGE_URL,
@@ -66,6 +80,13 @@ export const withCioPushDisableGuard: ConfigPlugin = (config) => {
  */
 export const withCioFirebaseMessaging: ConfigPlugin = (config) => {
   return withXcodeProject(config, (props) => {
+    if (hasReactNativeFirebase(props.modRequest.projectRoot)) {
+      logger.warn(
+        'React Native Firebase is installed, so the app already has Firebase. Set ' +
+          'ios.pushNotification.useFirebaseFromApp to true: without it the app gets a second copy of Firebase ' +
+          'from Customer.io and the iOS build can fail.'
+      );
+    }
     addSwiftPackageProducts(props.modResults, {
       targetName: findApplicationTargetName(
         props.modResults,

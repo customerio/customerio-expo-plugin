@@ -32,6 +32,10 @@ import {
   withCioLiveActivityWidgetXcodeProject,
 } from '../../plugin/src/ios/withCioLiveActivityWidgetXcodeProject';
 import { withCioNotificationsXcodeProject } from '../../plugin/src/ios/withNotificationsXcodeProject';
+import {
+  withCioFirebaseMessaging,
+  withoutCioFirebaseMessaging,
+} from '../../plugin/src/ios/withXcodeProject';
 import { logger } from '../../plugin/src/utils/logger';
 import { getFixturePath } from '../utils';
 
@@ -85,7 +89,8 @@ const swiftPackageLinks = (targetName: string) => {
     .map((file: { productRef: string }) => {
       const dependency = objects.XCSwiftPackageProductDependency[file.productRef];
       const reference = objects.XCRemoteSwiftPackageReference[dependency.package];
-      return `${dependency.productName} @ ${reference.requirement.version}`;
+      const { version, minimumVersion, maximumVersion } = reference.requirement;
+      return `${dependency.productName} @ ${version ?? `${minimumVersion}..<${maximumVersion}`}`;
     });
 };
 
@@ -187,8 +192,7 @@ describe('Notification Service Extension Swift package', () => {
     setUpProject('with_existing_nse.pbxproj');
     const [uuid] = targetEntry('NotificationService')!;
     // The fixture keeps the quoted name the `xcode` library writes for a new target. A 4.x project
-    // has been through `pod install`, which rewrites it unquoted, and that is the name the extension
-    // mod looks the target up by.
+    // has been through `pod install`, which rewrites it unquoted.
     const targets = mockProject.hash.project.objects.PBXNativeTarget;
     targets[uuid].name = 'NotificationService';
     targets[`${uuid}_comment`] = 'NotificationService';
@@ -220,6 +224,32 @@ describe('Notification Service Extension Swift package', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('npx expo prebuild --clean'));
   });
 
+  // The extension's files are generated once; a later provider change doesn't reach them.
+  it('links the module an existing extension imports when the provider changed, and says to regenerate it', async () => {
+    setUpProject('vanilla.pbxproj');
+    await runNseMod('fcm');
+    const nseSource = path.join(mockProjectRoot, 'ios', 'NotificationService', 'NotificationService.swift');
+    fs.writeFileSync(nseSource, 'import Foundation\n  import CioMessagingPushFCM // rich push\n');
+    jest.clearAllMocks();
+
+    await runNseMod('apn');
+
+    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.3.1']);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('the push provider is now apn, but the extension was generated for fcm')
+    );
+  });
+
+  it('recognises an extension whose target name is still quoted, without adding a second one', async () => {
+    setUpProject('with_existing_nse.pbxproj');
+
+    await runNseMod('fcm');
+
+    expect(objectsOf('PBXNativeTarget').filter(([, t]) => String(t.name).replace(/"/g, '') === 'NotificationService'))
+      .toHaveLength(1);
+    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.3.1']);
+  });
+
   it('adds nothing when useRichPush is off and there is no extension', async () => {
     setUpProject('vanilla.pbxproj');
 
@@ -236,5 +266,33 @@ describe('Notification Service Extension Swift package', () => {
     await runWidgetMod();
 
     expect(objectsOf('XCRemoteSwiftPackageReference')).toHaveLength(1);
+  });
+});
+
+describe('App target Firebase', () => {
+  const firebaseLinks = () =>
+    swiftPackageLinks('ExpoTestbed').filter((link: string) => link.startsWith('Firebase'));
+
+  it('links FirebaseMessaging when the plugin owns Firebase, and takes it out when it stops', async () => {
+    setUpProject('vanilla.pbxproj');
+
+    await (withCioFirebaseMessaging(config) as unknown as Promise<unknown>);
+    expect(firebaseLinks()).toEqual(['FirebaseMessaging @ 8.7.0..<14.0.0']);
+    expect(logger.warn).not.toHaveBeenCalled();
+
+    await (withoutCioFirebaseMessaging(config) as unknown as Promise<unknown>);
+    expect(firebaseLinks()).toEqual([]);
+    expect(objectsOf('XCRemoteSwiftPackageReference')).toHaveLength(0);
+  });
+
+  it('says to set useFirebaseFromApp when React Native Firebase is installed', async () => {
+    setUpProject('vanilla.pbxproj');
+    const rnfb = path.join(mockProjectRoot, 'node_modules', '@react-native-firebase', 'app');
+    fs.mkdirSync(rnfb, { recursive: true });
+    fs.writeFileSync(path.join(rnfb, 'package.json'), '{"name":"@react-native-firebase/app"}');
+
+    await (withCioFirebaseMessaging(config) as unknown as Promise<unknown>);
+
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('useFirebaseFromApp to true'));
   });
 });

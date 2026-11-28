@@ -228,29 +228,28 @@ const assertBucketIsHomogeneous = (
   }
 };
 
-// Behavior finding (do NOT change in this refactor): the helper's early-exit
-// guard `if (xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME))` was
-// extracted from the original wrapper as-is, but `pbxTargetByName` does a
-// literal string compare — and `addTarget` stores names wrapped in quotes
-// (`"NotificationService"`). So the unquoted lookup never matches a target
-// that was added via this helper, and re-applying the helper to a project
-// that already has the NSE target will append a duplicate. Production prebuild
-// avoids this in practice because `expo prebuild --clean` regenerates the
-// project from scratch every run, but the latent bug is real.
-//
-// The tests below capture the current (buggy) behavior so a future refactor
-// PR that fixes the guard will see the assertions flip and can update them
-// in one place.
-describe('ios scenarios — addNotificationServiceExtensionToXcodeProject (idempotency — current behavior, see comment above)', () => {
-  it('re-applies and adds a duplicate NSE target to a project that already has one (latent bug)', () => {
+// `addTarget` stores the new target's name quoted (`"NotificationService"`), and CocoaPods rewrites it
+// unquoted. A project prebuilt again before `pod install` still has the quoted form, so the existence
+// check has to match both, or the extension is added a second time.
+describe('ios scenarios — addNotificationServiceExtensionToXcodeProject (idempotency)', () => {
+  it('leaves a project that already has the NSE target with one', () => {
     const { project } = loadFixture('with_existing_nse.pbxproj');
     expect(targetNames(project).filter((n) => n === NSE_TARGET_NAME).length).toEqual(1);
 
     addNotificationServiceExtensionToXcodeProject(project, baseOptions);
 
-    // Bug: the unquoted-name guard misses the existing target. Re-applying
-    // produces a duplicate. A follow-up refactor should fix the guard.
-    expect(targetNames(project).filter((n) => n === NSE_TARGET_NAME).length).toEqual(2);
+    expect(targetNames(project).filter((n) => n === NSE_TARGET_NAME).length).toEqual(1);
+  });
+
+  it('adds the NSE target once across two prebuilds, before and after the project is written', () => {
+    const { project } = loadFixture('vanilla.pbxproj');
+    addNotificationServiceExtensionToXcodeProject(project, baseOptions);
+    const written = xcode.project('unused');
+    written.hash = require('xcode/lib/parser/pbxproj').parse(project.writeSync());
+
+    addNotificationServiceExtensionToXcodeProject(written, baseOptions);
+
+    expect(targetNames(written).filter((n) => n === NSE_TARGET_NAME).length).toEqual(1);
   });
 });
 

@@ -157,8 +157,23 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
     expect(next).not.toMatch(/pod '(customerio-reactnative|CustomerIO)/);
     expect(applyCioPodfileChanges(next, OFF)).toBe(next);
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('kept the other pods in it')
+      expect.stringContaining('kept the rest of it')
     );
+  });
+
+  it.each([
+    ["pod('Sentry', '~> 9.0')", "pod('Sentry', '~> 9.0')"],
+    ['# Sentry for crash reports', '# Sentry for crash reports'],
+  ])('keeps app-authored Ruby such as %s in a 4.x extension block', (line, expected) => {
+    const withAppLine = podfileFrom4x.replace(
+      "  pod 'customerio-reactnative-richpush/fcm'",
+      `  ${line}\n  pod('customerio-reactnative-richpush/fcm')`
+    );
+
+    const next = applyCioPodfileChanges(withAppLine, OFF);
+
+    expect(next).toContain(`target 'NotificationService' do\n  use_frameworks! :linkage => :static\n  ${expected}\nend\n`);
+    expect(next).not.toContain('richpush');
   });
 
   it('falls back to the first target when the Podfile has no prepare_react_native_project!', () => {

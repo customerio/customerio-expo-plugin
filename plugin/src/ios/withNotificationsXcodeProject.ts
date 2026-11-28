@@ -171,11 +171,21 @@ export function migrateLegacyNseSwiftVersion(xcodeProject: XcodeProject): void {
  * Idempotent — if a target named `CIO_NOTIFICATION_TARGET_NAME` is already present, only the
  * legacy Swift version is migrated (see `migrateLegacyNseSwiftVersion`).
  */
+/**
+ * The `xcode` library writes a new target's name quoted, and CocoaPods rewrites it unquoted, so a
+ * project prebuilt again before `pod install` has the quoted form.
+ */
+const hasNotificationServiceTarget = (xcodeProject: XcodeProject): boolean =>
+  Boolean(
+    xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME) ??
+      xcodeProject.pbxTargetByName(`"${CIO_NOTIFICATION_TARGET_NAME}"`)
+  );
+
 export function addNotificationServiceExtensionToXcodeProject(
   xcodeProject: XcodeProject,
   options: AddNseTargetToXcodeProjectOptions,
 ): XcodeProject {
-  if (xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME)) {
+  if (hasNotificationServiceTarget(xcodeProject)) {
     logger.warn(
       `${CIO_NOTIFICATION_TARGET_NAME} already exists in project. Skipping...`,
     );
@@ -280,33 +290,54 @@ const linkNseSwiftPackage = (
 };
 
 /**
- * Turning `useRichPush` off doesn't remove an extension an earlier prebuild generated: only a clean
- * prebuild does. 4.x left that extension's pods in place, so it kept building. Keep linking the push
- * module its source imports for the same result, and say how to remove it.
+ * The push provider an existing extension was generated for, from the module its NotificationService.swift
+ * imports. Prebuild only creates the extension's files once, so a later provider change doesn't reach it.
  */
+const existingNseProvider = (iosPath: string): 'apn' | 'fcm' | undefined => {
+  const sourcePath = `${iosPath}/${CIO_NOTIFICATION_TARGET_NAME}/NotificationService.swift`;
+  if (!FileManagement.exists(sourcePath)) {
+    return undefined;
+  }
+  const source = FileManagement.readFile(sourcePath);
+  if (/^\s*import\s+CioMessagingPushFCM\b/m.test(source)) return 'fcm';
+  if (/^\s*import\s+CioMessagingPushAPN\b/m.test(source)) return 'apn';
+  return undefined;
+};
+
+/**
+ * Links an extension an earlier prebuild generated to the push module its source imports, so it keeps
+ * building, and says when it no longer matches the config: after `useRichPush` is turned off, or after the
+ * provider changes. Only a clean prebuild removes or regenerates it; 4.x left its pods in place too.
+ */
+const linkExistingNse = (options: CustomerIOPluginOptionsIOS, xcodeProject: XcodeProject) => {
+  const configured = isFcmPushProvider(options) ? 'fcm' : 'apn';
+  const richPush = options.pushNotification?.useRichPush === true;
+  const provider = existingNseProvider(options.iosPath) ?? (richPush ? configured : undefined);
+  if (!provider) {
+    return;
+  }
+  linkNseSwiftPackage(xcodeProject, options.iosPath, provider === 'fcm');
+
+  const reason = !richPush
+      ? 'ios.pushNotification.useRichPush is off'
+      : provider !== configured
+        ? `the push provider is now ${configured}, but the extension was generated for ${provider}`
+        : undefined;
+  if (reason) {
+    logger.warn(
+      `${reason}. The ${CIO_NOTIFICATION_TARGET_NAME} extension an earlier prebuild generated stays as it is and ` +
+        'linked to Customer.io. Run `npx expo prebuild --clean --platform ios` to regenerate it.'
+    );
+  }
+};
+
 const keepRetainedNseBuilding = (
   options: CustomerIOPluginOptionsIOS,
   xcodeProject: XcodeProject,
 ) => {
-  const hasTarget =
-    xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME) ??
-    xcodeProject.pbxTargetByName(`"${CIO_NOTIFICATION_TARGET_NAME}"`);
-  const sourcePath = `${options.iosPath}/${CIO_NOTIFICATION_TARGET_NAME}/NotificationService.swift`;
-  if (!hasTarget || !FileManagement.exists(sourcePath)) {
-    return;
+  if (hasNotificationServiceTarget(xcodeProject)) {
+    linkExistingNse(options, xcodeProject);
   }
-  const source = FileManagement.readFile(sourcePath);
-  const importsFcm = /^import CioMessagingPushFCM$/m.test(source);
-  if (!importsFcm && !/^import CioMessagingPushAPN$/m.test(source)) {
-    return;
-  }
-
-  linkNseSwiftPackage(xcodeProject, options.iosPath, importsFcm);
-  logger.warn(
-    `ios.pushNotification.useRichPush is off, but the ${CIO_NOTIFICATION_TARGET_NAME} extension an earlier prebuild ` +
-      'generated is still in the iOS project, so it stays linked to Customer.io. Run ' +
-      '`npx expo prebuild --clean --platform ios` to remove it.'
-  );
 };
 
 const addRichPushXcodeProj = async (
@@ -328,12 +359,12 @@ const addRichPushXcodeProj = async (
   // Skip the rest of the work if the NSE target is already in place. The pbxproj-mutating
   // helper has its own idempotency check, but bailing out here also avoids redundant file
   // copies and entitlements writes when prebuild re-runs against an already-prepared project.
-  if (xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME)) {
+  if (hasNotificationServiceTarget(xcodeProject)) {
     logger.warn(
       `${CIO_NOTIFICATION_TARGET_NAME} already exists in project. Skipping...`,
     );
     migrateLegacyNseSwiftVersion(xcodeProject);
-    linkNseSwiftPackage(xcodeProject, iosPath, isFcmProvider);
+    linkExistingNse(options, xcodeProject);
     return;
   }
 

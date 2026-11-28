@@ -79,6 +79,15 @@ for podfile in "${PODFILES[@]}"; do
     continue
   fi
 
+  # The podspec reads the switches when CocoaPods evaluates it, so they must come before any target.
+  switches_end=$(grep -n "^# --- CustomerIO Module Switches END ---$" "$podfile" | head -1 | cut -d: -f1)
+  first_target=$(grep -nE "^target '" "$podfile" | head -1 | cut -d: -f1)
+  if [ -z "$switches_end" ] || { [ -n "$first_target" ] && [ "$switches_end" -gt "$first_target" ]; }; then
+    echo "::error::$podfile sets the Customer.io module switches after its first target."
+    failures=$((failures + 1))
+    continue
+  fi
+
   pod_lines=$(grep -E "^[[:space:]]*pod '(customerio-reactnative|CustomerIO|CioFirebaseWrapper)" "$podfile" || true)
   if [ -n "$pod_lines" ]; then
     echo "::error::$podfile still has Customer.io pod lines:"

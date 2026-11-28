@@ -85,8 +85,9 @@ function upsertModuleSwitches(contents: string, block: string): string {
 }
 
 // Pod lines 4.x wrote inside its blocks.
-const CUSTOMER_IO_POD_LINE = /^\s*pod\s+['"](customerio-reactnative|CustomerIO|CioFirebaseWrapper)/;
-const POD_LINE = /^\s*pod\s/;
+const CUSTOMER_IO_POD_LINE = /^\s*pod[\s(]+['"](customerio-reactnative|CustomerIO|CioFirebaseWrapper)/;
+// The rest of what 4.x wrote: an extension's `target ... do`, its `use_frameworks!` line and `end`.
+const GENERATED_LINE = /^\s*(target\s+['"][^'"]+['"]\s+do|use_frameworks!.*|end)\s*$/;
 
 function removeManagedBlock(contents: string, startMarker: string, endMarker: string): string {
   const start = contents.indexOf(startMarker);
@@ -108,19 +109,19 @@ function removeManagedBlock(contents: string, startMarker: string, endMarker: st
     end += 1;
   }
 
-  // An extension block is a whole `target ... end`, so lines the app added to it keep their target
-  // and its `use_frameworks!` line. A block with no other pods goes entirely.
+  // An extension block is a whole `target ... end`, so anything the app added to it keeps its target
+  // and `use_frameworks!` line. A block with nothing but what 4.x wrote goes entirely.
   const kept = contents
     .slice(start + startMarker.length, endMarkerStart)
     .split('\n')
     .filter((line) => line.trim() !== '' && !CUSTOMER_IO_POD_LINE.test(line));
-  if (!kept.some((line) => POD_LINE.test(line))) {
+  if (kept.every((line) => GENERATED_LINE.test(line))) {
     return `${contents.slice(0, start)}${contents.slice(end)}`;
   }
 
   logger.warn(
-    `Removed the Customer.io pods from the block marked ${startMarker} in ios/Podfile and kept the other ` +
-      'pods in it, which are now yours to maintain.'
+    `Removed the Customer.io pods from the block marked ${startMarker} in ios/Podfile and kept the rest ` +
+      'of it, which is now yours to maintain.'
   );
   return `${contents.slice(0, start)}${kept.join('\n')}\n${contents.slice(end)}`;
 }
