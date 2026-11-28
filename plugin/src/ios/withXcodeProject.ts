@@ -4,25 +4,18 @@ import fs from 'fs';
 import path from 'path';
 
 import {
-  injectCIOPodfileCode,
-  type InjectCIOPodfileOptions,
-} from '../helpers/utils/injectCIOPodfileCode';
-import type { CustomerIOPluginOptionsIOS } from '../types/cio-types';
-import { isFcmPushProvider } from './utils';
-
-export type WithCioXcodeProjectOptions = {
-  /** Options for Podfile host app snippet (location subspec, etc.) */
-  podfileOptions?: InjectCIOPodfileOptions;
-};
-
-/** Props for the CIO Xcode project mod; push options are optional when only location is enabled. */
-export type WithCioXcodeProjectProps = Partial<CustomerIOPluginOptionsIOS> &
-  WithCioXcodeProjectOptions;
+  FIREBASE_IOS_SDK_PACKAGE_URL,
+  FIREBASE_IOS_SDK_REQUIREMENT,
+} from '../helpers/constants/ios';
+import {
+  addSwiftPackageProducts,
+  findApplicationTargetName,
+} from '../helpers/utils/xcodeSwiftPackages';
 
 const PUSH_HANDLER_FILENAME = 'CioSdkAppDelegateHandler.swift';
 
 /**
- * The generated push handler imports the selected push module. Removing that pod while leaving the
+ * The generated push handler imports the selected push module. Removing that module while leaving the
  * source in an incrementally generated project makes the host app fail to compile. Expo owns native
  * project regeneration, so require its clean path instead of trying to remove Xcode and host-source
  * state piecemeal.
@@ -56,20 +49,28 @@ export const withCioPushDisableGuard: ConfigPlugin = (config) => {
   });
 };
 
-export const withCioXcodeProject: ConfigPlugin<WithCioXcodeProjectProps> = (
-  config,
-  cioProps
-) => {
-  return withXcodeProject(config, async (props) => {
-    const iosPath = props.modRequest.platformProjectRoot;
-    const podfileOptions = cioProps?.podfileOptions;
-
-    await injectCIOPodfileCode(
-      iosPath,
-      isFcmPushProvider(cioProps as CustomerIOPluginOptionsIOS | undefined),
-      podfileOptions
-    );
-
+/**
+ * FCM apps that don't bring their own Firebase: links firebase-ios-sdk's FirebaseMessaging into the
+ * app target as a Swift package. The generated push handler imports FirebaseCore and
+ * FirebaseMessaging, and the Customer.io FCM module finds FirebaseMessaging at runtime. This takes
+ * the place of the Firebase pods customerio-reactnative 7.x's `fcm` subspec installed.
+ *
+ * Apps that set `useFirebaseFromApp` (React Native Firebase, say) skip this, so the app keeps one
+ * copy of Firebase.
+ */
+export const withCioFirebaseMessaging: ConfigPlugin = (config) => {
+  return withXcodeProject(config, (props) => {
+    addSwiftPackageProducts(props.modResults, {
+      targetName: findApplicationTargetName(
+        props.modResults,
+        props.modRequest.projectName
+      ),
+      swiftPackage: {
+        url: FIREBASE_IOS_SDK_PACKAGE_URL,
+        requirement: FIREBASE_IOS_SDK_REQUIREMENT,
+      },
+      products: ['FirebaseMessaging'],
+    });
     return props;
   });
 };

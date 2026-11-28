@@ -1,5 +1,6 @@
 import type { ConfigPlugin, XcodeProject } from '@expo/config-plugins';
 import { withXcodeProject } from '@expo/config-plugins';
+import path from 'path';
 
 import { PLATFORM } from '../helpers/constants/common';
 import {
@@ -9,7 +10,7 @@ import {
 } from '../helpers/constants/ios';
 import { escapeForStringLiteral, resolveRegion } from '../helpers/utils/cdpApiKey';
 import { replaceCodeByRegex } from '../helpers/utils/codeInjection';
-import { injectCIONotificationPodfileCode } from '../helpers/utils/injectCIOPodfileCode';
+import { addCustomerIOiOSProducts } from '../helpers/utils/xcodeSwiftPackages';
 import type { CustomerIOPluginOptionsIOS, RichPushConfig } from '../types/cio-types';
 import { logger } from '../utils/logger';
 import { getIosNativeFilesPath } from '../utils/plugin';
@@ -260,6 +261,23 @@ export function addNotificationServiceExtensionToXcodeProject(
   return xcodeProject;
 }
 
+/**
+ * Links the push module the generated NotificationService.swift imports, as the Customer.io iOS SDK's
+ * Swift package at the installed SDK's version. A target an earlier plugin version created (with the
+ * customerio-reactnative-richpush pod) gains the package in place, keeping its sources and signing.
+ */
+const linkNseSwiftPackage = (
+  xcodeProject: XcodeProject,
+  iosPath: string,
+  isFcmProvider: boolean,
+) => {
+  addCustomerIOiOSProducts(xcodeProject, {
+    projectRoot: path.dirname(iosPath),
+    targetName: CIO_NOTIFICATION_TARGET_NAME,
+    products: [isFcmProvider ? 'MessagingPushFCM' : 'MessagingPushAPN'],
+  });
+};
+
 const addRichPushXcodeProj = async (
   options: CustomerIOPluginOptionsIOS,
   xcodeProject: XcodeProject,
@@ -271,13 +289,10 @@ const addRichPushXcodeProj = async (
     bundleVersion,
     iosPath,
     iosDeploymentTarget,
-    useFrameworks,
   } = options;
 
   const isFcmProvider = isFcmPushProvider(options);
   const appGroupId = options.pushNotification?.appGroupId;
-
-  await injectCIONotificationPodfileCode(iosPath, useFrameworks, isFcmProvider);
 
   // Skip the rest of the work if the NSE target is already in place. The pbxproj-mutating
   // helper has its own idempotency check, but bailing out here also avoids redundant file
@@ -287,6 +302,7 @@ const addRichPushXcodeProj = async (
       `${CIO_NOTIFICATION_TARGET_NAME} already exists in project. Skipping...`,
     );
     migrateLegacyNseSwiftVersion(xcodeProject);
+    linkNseSwiftPackage(xcodeProject, iosPath, isFcmProvider);
     return;
   }
 
@@ -347,6 +363,7 @@ const addRichPushXcodeProj = async (
     iosDeploymentTarget,
     appGroupId,
   });
+  linkNseSwiftPackage(xcodeProject, iosPath, isFcmProvider);
 };
 
 /**

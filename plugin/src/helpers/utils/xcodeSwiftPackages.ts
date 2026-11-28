@@ -1,0 +1,244 @@
+import type { XcodeProject } from '@expo/config-plugins';
+
+import { readCustomerIOiOSVersion } from '../../utils/resolveRNSDK';
+import { CUSTOMERIO_IOS_PACKAGE_URL } from '../constants/ios';
+
+/**
+ * How Xcode should pick a version of a remote Swift package. Mirrors the `requirement` dictionary
+ * Xcode writes into project.pbxproj.
+ */
+export type SwiftPackageRequirement =
+  | { kind: 'exactVersion'; version: string }
+  | { kind: 'versionRange'; minimumVersion: string; maximumVersion: string };
+
+export type RemoteSwiftPackage = {
+  /** Repository URL, written exactly as given. Matched against existing references loosely. */
+  url: string;
+  requirement: SwiftPackageRequirement;
+};
+
+export type AddSwiftPackageProductsOptions = {
+  targetName: string;
+  swiftPackage: RemoteSwiftPackage;
+  /** Library products of the package to link into the target's Frameworks phase. */
+  products: string[];
+};
+
+// The `xcode` library types parsed pbxproj objects as `any`; these are its plain dictionaries.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type PbxObjects = Record<string, any>;
+type ListEntry = { value: string; comment?: string };
+
+const unquote = (value: unknown): string => String(value ?? '').replace(/^"|"$/g, '');
+
+/**
+ * Two spellings of one repository (`.git` suffix, trailing slash, letter case) are the same package
+ * to Swift Package Manager, so treat them as one reference here too.
+ */
+const normalizeRepositoryURL = (url: unknown): string =>
+  unquote(url).trim().toLowerCase().replace(/\/+$/, '').replace(/\.git$/, '');
+
+/** `https://github.com/customerio/customerio-ios.git` -> `customerio-ios`, as Xcode names it. */
+const packageDisplayName = (url: string): string =>
+  unquote(url).replace(/\/+$/, '').replace(/\.git$/, '').split('/').pop() ?? url;
+
+const section = (objects: PbxObjects, isa: string): PbxObjects => {
+  objects[isa] = objects[isa] ?? {};
+  return objects[isa];
+};
+
+const isObjectEntry = (key: string) => !key.endsWith('_comment');
+
+// The `xcode` library's own generator, which checks the id against every object in the project.
+const newUuid = (project: XcodeProject): string => String(project.generateUuid());
+
+function findNativeTarget(objects: PbxObjects, targetName: string) {
+  const targets = section(objects, 'PBXNativeTarget');
+  const uuid = Object.keys(targets).find(
+    (key) => isObjectEntry(key) && unquote(targets[key]?.name) === targetName
+  );
+  return uuid ? { uuid, target: targets[uuid] } : undefined;
+}
+
+/** True when the project has a native target with this name. */
+export function hasNativeTarget(project: XcodeProject, targetName: string): boolean {
+  return findNativeTarget(project.hash.project.objects, targetName) !== undefined;
+}
+
+/**
+ * The app target's name: Expo names it after the project, so `projectName` when such a target
+ * exists, otherwise the first application target.
+ */
+export function findApplicationTargetName(
+  project: XcodeProject,
+  projectName: string | undefined
+): string {
+  const objects: PbxObjects = project.hash.project.objects;
+  if (projectName && findNativeTarget(objects, projectName)) {
+    return projectName;
+  }
+  const targets = section(objects, 'PBXNativeTarget');
+  const app = Object.keys(targets).find(
+    (key) =>
+      isObjectEntry(key) &&
+      unquote(targets[key]?.productType) === 'com.apple.product-type.application'
+  );
+  if (!app) {
+    throw new Error('Cannot add Swift packages: the Xcode project has no application target.');
+  }
+  return unquote(targets[app].name);
+}
+
+function ensurePackageReference(project: XcodeProject, swiftPackage: RemoteSwiftPackage): string {
+  const objects: PbxObjects = project.hash.project.objects;
+  const references = section(objects, 'XCRemoteSwiftPackageReference');
+  const wanted = normalizeRepositoryURL(swiftPackage.url);
+
+  const existing = Object.keys(references).find(
+    (key) => isObjectEntry(key) && normalizeRepositoryURL(references[key]?.repositoryURL) === wanted
+  );
+  const uuid = existing ?? newUuid(project);
+  if (existing) {
+    // The version comes from the installed packages, so a changed pin moves the existing reference.
+    references[uuid].requirement = { ...swiftPackage.requirement };
+  } else {
+    references[uuid] = {
+      isa: 'XCRemoteSwiftPackageReference',
+      repositoryURL: `"${swiftPackage.url}"`,
+      requirement: { ...swiftPackage.requirement },
+    };
+    references[`${uuid}_comment`] = referenceComment(swiftPackage.url);
+  }
+
+  const rootProject = objects.PBXProject[project.hash.project.rootObject];
+  const packageReferences: ListEntry[] = (rootProject.packageReferences =
+    rootProject.packageReferences ?? []);
+  if (!packageReferences.some((entry) => entry.value === uuid)) {
+    packageReferences.push({ value: uuid, comment: referenceComment(swiftPackage.url) });
+  }
+  return uuid;
+}
+
+const referenceComment = (url: string) =>
+  `XCRemoteSwiftPackageReference "${packageDisplayName(url)}"`;
+
+function ensureFrameworksBuildPhase(project: XcodeProject, target: PbxObjects) {
+  const objects: PbxObjects = project.hash.project.objects;
+  const phases = section(objects, 'PBXFrameworksBuildPhase');
+  const buildPhases: ListEntry[] = (target.buildPhases = target.buildPhases ?? []);
+  const existing = buildPhases.find((entry) => phases[entry.value] !== undefined);
+  if (existing) {
+    return phases[existing.value];
+  }
+
+  const uuid = newUuid(project);
+  phases[uuid] = {
+    isa: 'PBXFrameworksBuildPhase',
+    buildActionMask: 2147483647,
+    files: [],
+    runOnlyForDeploymentPostprocessing: 0,
+  };
+  phases[`${uuid}_comment`] = 'Frameworks';
+  buildPhases.push({ value: uuid, comment: 'Frameworks' });
+  return phases[uuid];
+}
+
+/**
+ * Links Swift package products into a target of the app's own Xcode project, the way Xcode's
+ * "Add Package Dependencies" does: one `XCRemoteSwiftPackageReference` on the project, one
+ * `XCSwiftPackageProductDependency` per product on the target, and a build file for each product
+ * in the target's Frameworks phase.
+ *
+ * Neither `@expo/config-plugins` nor the `xcode` library it wraps has an API for Swift packages, so
+ * this writes the raw objects. The `xcode` library reads and writes them unchanged.
+ *
+ * Safe to run on every prebuild. An existing reference to the same repository is reused and its
+ * version requirement replaced, so a changed pin updates the project in place. A product the target
+ * already links is left alone, so nothing is linked twice. Nothing else on the target changes.
+ */
+export function addSwiftPackageProducts(
+  project: XcodeProject,
+  { targetName, swiftPackage, products }: AddSwiftPackageProductsOptions
+): void {
+  const objects: PbxObjects = project.hash.project.objects;
+  const found = findNativeTarget(objects, targetName);
+  if (!found) {
+    throw new Error(`Cannot add Swift packages: the Xcode project has no target named ${targetName}.`);
+  }
+  const { target } = found;
+
+  const packageUuid = ensurePackageReference(project, swiftPackage);
+  const references = section(objects, 'XCRemoteSwiftPackageReference');
+  const dependencies = section(objects, 'XCSwiftPackageProductDependency');
+  const buildFiles = section(objects, 'PBXBuildFile');
+  const frameworksPhase = ensureFrameworksBuildPhase(project, target);
+  frameworksPhase.files = frameworksPhase.files ?? [];
+  const targetDependencies: ListEntry[] = (target.packageProductDependencies =
+    target.packageProductDependencies ?? []);
+
+  const wantedURL = normalizeRepositoryURL(swiftPackage.url);
+  const isFromThisPackage = (dependencyUuid: string) => {
+    const dependency = dependencies[dependencyUuid];
+    return (
+      dependency !== undefined &&
+      normalizeRepositoryURL(references[dependency.package]?.repositoryURL) === wantedURL
+    );
+  };
+
+  for (const product of products) {
+    let dependencyUuid = targetDependencies
+      .map((entry) => entry.value)
+      .find(
+        (uuid) => isFromThisPackage(uuid) && unquote(dependencies[uuid]?.productName) === product
+      );
+
+    if (!dependencyUuid) {
+      dependencyUuid = newUuid(project);
+      dependencies[dependencyUuid] = {
+        isa: 'XCSwiftPackageProductDependency',
+        package: packageUuid,
+        package_comment: referenceComment(swiftPackage.url),
+        productName: product,
+      };
+      dependencies[`${dependencyUuid}_comment`] = product;
+      targetDependencies.push({ value: dependencyUuid, comment: product });
+    }
+
+    const linked = (frameworksPhase.files as ListEntry[]).some(
+      (entry) => buildFiles[entry.value]?.productRef === dependencyUuid
+    );
+    if (!linked) {
+      const buildFileUuid = newUuid(project);
+      buildFiles[buildFileUuid] = {
+        isa: 'PBXBuildFile',
+        productRef: dependencyUuid,
+        productRef_comment: product,
+      };
+      buildFiles[`${buildFileUuid}_comment`] = `${product} in Frameworks`;
+      frameworksPhase.files.push({ value: buildFileUuid, comment: `${product} in Frameworks` });
+    }
+  }
+}
+
+/**
+ * Links Customer.io iOS SDK products into one of the extension targets the plugin generates, at the
+ * exact version the installed customerio-reactnative builds against. The app gets the same package
+ * from customerio-reactnative's podspec, so both resolve to one copy of each module.
+ */
+export function addCustomerIOiOSProducts(
+  project: XcodeProject,
+  {
+    projectRoot,
+    targetName,
+    products,
+  }: { projectRoot: string; targetName: string; products: string[] }
+): void {
+  addSwiftPackageProducts(project, {
+    targetName,
+    swiftPackage: {
+      url: CUSTOMERIO_IOS_PACKAGE_URL,
+      requirement: { kind: 'exactVersion', version: readCustomerIOiOSVersion(projectRoot) },
+    },
+    products,
+  });
+}

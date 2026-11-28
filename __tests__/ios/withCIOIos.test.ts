@@ -4,7 +4,8 @@ import { isExpoVersion58OrHigher } from '../../plugin/src/ios/utils';
 import { logger } from '../../plugin/src/utils/logger';
 import type { CustomerIOPluginGeofenceOptions, CustomerIOPluginLocationOptions, CustomerIOPluginOptionsIOS } from '../../plugin/src/types/cio-types';
 
-const mockWithCioXcodeProject = jest.fn((config: ExpoConfig, _props?: object) => config);
+const mockWithCioPodfile = jest.fn((config: ExpoConfig, _switches?: object) => config);
+const mockWithCioFirebaseMessaging = jest.fn((config: ExpoConfig) => config);
 const mockWithCioPushDisableGuard = jest.fn((config: ExpoConfig) => config);
 const mockWithCIOIosSwift = jest.fn((config: ExpoConfig, ..._args: unknown[]) => config);
 const mockWithAppDelegateModifications = jest.fn((config: ExpoConfig) => config);
@@ -26,10 +27,14 @@ jest.mock('@expo/config-plugins', () => ({
 }));
 
 jest.mock('../../plugin/src/ios/withXcodeProject', () => ({
-  withCioXcodeProject: (config: ExpoConfig, props?: object) =>
-    mockWithCioXcodeProject(config, props),
+  withCioFirebaseMessaging: (config: ExpoConfig) =>
+    mockWithCioFirebaseMessaging(config),
   withCioPushDisableGuard: (config: ExpoConfig) =>
     mockWithCioPushDisableGuard(config),
+}));
+jest.mock('../../plugin/src/ios/withCioPodfile', () => ({
+  withCioPodfile: (config: ExpoConfig, switches?: object) =>
+    mockWithCioPodfile(config, switches),
 }));
 jest.mock('../../plugin/src/ios/withCIOIosSwift', () => ({
   withCIOIosSwift: (config: ExpoConfig, ...args: unknown[]) =>
@@ -142,40 +147,86 @@ describe('withCIOIos', () => {
     });
   });
 
-  describe('location-only (no push, no config)', () => {
-    it('calls withCioXcodeProject with location subspec when location.enabled is true', () => {
+  const switches = (overrides: Partial<Record<string, boolean>> = {}) => ({
+    locationEnabled: false,
+    geofenceEnabled: false,
+    liveActivitiesEnabled: false,
+    ...overrides,
+  });
+
+  describe('Podfile module switches', () => {
+    // The customerio-reactnative podspec falls back to android/gradle.properties when no switch is
+    // set, so every iOS prebuild writes all three, off included.
+    it('writes the switches, all off, when nothing is configured', () => {
+      withCIOIos(mockConfig, undefined, undefined, undefined);
+
+      expect(mockWithCioPodfile).toHaveBeenCalledTimes(1);
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(mockConfig, switches());
+      expect(mockWithCioPushDisableGuard).toHaveBeenCalledWith(mockConfig);
+    });
+
+    it('turns location on without adding push or initialization code', () => {
       const location: CustomerIOPluginLocationOptions = { enabled: true };
 
       withCIOIos(mockConfig, undefined, undefined, location);
 
       expect(mockWithCIOIosSwift).not.toHaveBeenCalled();
       expect(mockWithCioNotificationsXcodeProject).not.toHaveBeenCalled();
-      expect(mockWithCioPushDisableGuard).toHaveBeenCalledWith(mockConfig);
-      expect(mockWithCioXcodeProject).toHaveBeenCalledTimes(1);
-      expect(mockWithCioXcodeProject).toHaveBeenCalledWith(mockConfig, {
-        podfileOptions: {
-          locationEnabled: true,
-          geofenceEnabled: false,
-          hasPush: false,
-          liveNotificationsEnabled: false,
-        },
-      });
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(
+        mockConfig,
+        switches({ locationEnabled: true })
+      );
       expect(mockWithGeofenceAppDelegate).not.toHaveBeenCalled();
     });
 
-    it('does not remove existing native dependencies when location.enabled is false', () => {
-      const location: CustomerIOPluginLocationOptions = { enabled: false };
+    it('writes location off when location.enabled is false', () => {
+      withCIOIos(mockConfig, undefined, undefined, { enabled: false });
 
-      withCIOIos(mockConfig, undefined, undefined, location);
-
-      expect(mockWithCioXcodeProject).not.toHaveBeenCalled();
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(mockConfig, switches());
     });
 
-    it('does not remove existing native dependencies when location is omitted', () => {
-      withCIOIos(mockConfig, undefined, undefined, undefined);
+    it('passes the switches through when push is configured', () => {
+      withCIOIos(
+        mockConfig,
+        undefined,
+        { iosPath: '/test/ios', pushNotification: { provider: 'apn' } },
+        { enabled: true },
+        { enabled: true },
+        { enabled: true }
+      );
 
-      expect(mockWithCioPushDisableGuard).toHaveBeenCalledWith(mockConfig);
-      expect(mockWithCioXcodeProject).not.toHaveBeenCalled();
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(
+        mockConfig,
+        switches({ locationEnabled: true, geofenceEnabled: true, liveActivitiesEnabled: true })
+      );
+    });
+
+    it('takes Live Activities from native initialization config', () => {
+      withCIOIos(mockConfig, {
+        cdpApiKey: 'key',
+        liveNotifications: { types: ['io.customer.livenotifications.segments'] },
+      }, undefined);
+
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(
+        mockConfig,
+        switches({ liveActivitiesEnabled: true })
+      );
+    });
+
+    it('keeps Live Activities off when enabled:false overrides native initialization config', () => {
+      withCIOIos(
+        mockConfig,
+        {
+          cdpApiKey: 'key',
+          liveNotifications: { types: ['io.customer.livenotifications.segments'] },
+        },
+        { iosPath: '/test/ios' },
+        undefined,
+        undefined,
+        { enabled: false }
+      );
+
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(mockConfig, switches());
     });
   });
 
@@ -269,46 +320,37 @@ describe('withCIOIos', () => {
   describe('geofence-only (no push, no config)', () => {
     const geofence: CustomerIOPluginGeofenceOptions = { enabled: true };
 
-    it('adds the geofence subspec and injects the AppDelegate bootstrap when geofence.enabled', () => {
+    it('turns geofence on and injects the AppDelegate bootstrap when geofence.enabled', () => {
       withCIOIos(mockConfig, undefined, undefined, undefined, geofence);
 
       expect(mockWithCIOIosSwift).not.toHaveBeenCalled();
-      expect(mockWithCioXcodeProject).toHaveBeenCalledTimes(1);
-      expect(mockWithCioXcodeProject).toHaveBeenCalledWith(mockConfig, {
-        podfileOptions: {
-          locationEnabled: false,
-          geofenceEnabled: true,
-          hasPush: false,
-          liveNotificationsEnabled: false,
-        },
-      });
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(
+        mockConfig,
+        switches({ geofenceEnabled: true })
+      );
       expect(mockWithGeofenceAppDelegate).toHaveBeenCalledTimes(1);
     });
 
-    it('does nothing when geofence.enabled is false', () => {
+    it('does not inject the bootstrap when geofence.enabled is false', () => {
       withCIOIos(mockConfig, undefined, undefined, undefined, { enabled: false });
 
-      expect(mockWithCioXcodeProject).not.toHaveBeenCalled();
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(mockConfig, switches());
       expect(mockWithGeofenceAppDelegate).not.toHaveBeenCalled();
     });
 
-    it('combines location and geofence subspec flags when both enabled', () => {
+    it('combines location and geofence when both are enabled', () => {
       withCIOIos(mockConfig, undefined, undefined, { enabled: true }, geofence);
 
-      expect(mockWithCioXcodeProject).toHaveBeenCalledWith(mockConfig, {
-        podfileOptions: {
-          locationEnabled: true,
-          geofenceEnabled: true,
-          hasPush: false,
-          liveNotificationsEnabled: false,
-        },
-      });
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(
+        mockConfig,
+        switches({ locationEnabled: true, geofenceEnabled: true })
+      );
       expect(mockWithGeofenceAppDelegate).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('geofence with push', () => {
-    it('passes geofenceEnabled to the Podfile and injects the AppDelegate bootstrap', () => {
+    it('injects the AppDelegate bootstrap', () => {
       const props: CustomerIOPluginOptionsIOS = {
         iosPath: '/test/ios',
         pushNotification: { provider: 'apn' },
@@ -316,14 +358,9 @@ describe('withCIOIos', () => {
 
       withCIOIos(mockConfig, undefined, props, undefined, { enabled: true });
 
-      expect(mockWithCioXcodeProject).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          podfileOptions: expect.objectContaining({
-            geofenceEnabled: true,
-            hasPush: true,
-          }),
-        })
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(
+        mockConfig,
+        switches({ geofenceEnabled: true })
       );
       expect(mockWithGeofenceAppDelegate).toHaveBeenCalledTimes(1);
     });
@@ -349,18 +386,13 @@ describe('withCIOIos', () => {
       );
       expect(mockWithCioNotificationsXcodeProject).not.toHaveBeenCalled();
       expect(mockWithGeofenceAppDelegate).not.toHaveBeenCalled();
-      expect(mockWithCioXcodeProject).toHaveBeenCalledWith(mockConfig, {
-        ...props,
-        podfileOptions: {
-          locationEnabled: false,
-          geofenceEnabled: false,
-          hasPush: false,
-          liveNotificationsEnabled: true,
-        },
-      });
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(
+        mockConfig,
+        switches({ liveActivitiesEnabled: true })
+      );
     });
 
-    it('adds the liveactivities subspec alongside push when both are enabled', () => {
+    it('turns Live Activities on alongside push when both are enabled', () => {
       const props: CustomerIOPluginOptionsIOS = {
         iosPath: '/test/ios',
         pushNotification: { provider: 'apn' },
@@ -370,17 +402,9 @@ describe('withCIOIos', () => {
 
       expect(mockWithLiveActivityInfoPlist).toHaveBeenCalledTimes(1);
       expect(mockWithCioLiveActivityWidgetXcodeProject).toHaveBeenCalledTimes(1);
-      expect(mockWithCioXcodeProject).toHaveBeenCalledWith(
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(
         mockConfig,
-        expect.objectContaining({
-          podfileOptions: {
-            locationEnabled: false,
-            geofenceEnabled: false,
-            hasPush: true,
-            liveNotificationsEnabled: true,
-            useFirebaseFromApp: false,
-          },
-        }),
+        switches({ liveActivitiesEnabled: true })
       );
     });
 
@@ -396,30 +420,26 @@ describe('withCIOIos', () => {
 
       expect(mockWithLiveActivityInfoPlist).not.toHaveBeenCalled();
       expect(mockWithCioLiveActivityWidgetXcodeProject).not.toHaveBeenCalled();
-      expect(mockWithCioXcodeProject).not.toHaveBeenCalled();
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(mockConfig, switches());
       expect(mockWithCioLiveActivityDisableGuard).toHaveBeenCalledWith(
         mockConfig
       );
     });
 
     // app.json is untyped, so `ios` being required in CustomerIOPluginOptions doesn't stop an app
-    // from omitting it. Gating the widget on its presence added the subspec but skipped the plist key
-    // and the target, so nothing could start or render an activity — silently. Location and geofence
-    // already work without an `ios` block; this keeps Live Notifications consistent with them.
+    // from omitting it. Gating the widget on its presence turned the module on but skipped the plist
+    // key and the target, so nothing could start or render an activity — silently. Location and
+    // geofence already work without an `ios` block; this keeps Live Notifications consistent with them.
     it('injects the widget and Info.plist when there is no ios props block at all', () => {
       withCIOIos(mockConfig, undefined, undefined, undefined, undefined, { enabled: true });
 
       expect(mockWithCIOIosSwift).toHaveBeenCalledTimes(1);
       expect(mockWithLiveActivityInfoPlist).toHaveBeenCalledTimes(1);
       expect(mockWithCioLiveActivityWidgetXcodeProject).toHaveBeenCalledTimes(1);
-      expect(mockWithCioXcodeProject).toHaveBeenCalledWith(mockConfig, {
-        podfileOptions: {
-          locationEnabled: false,
-          geofenceEnabled: false,
-          hasPush: false,
-          liveNotificationsEnabled: true,
-        },
-      });
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(
+        mockConfig,
+        switches({ liveActivitiesEnabled: true })
+      );
     });
 
     it('injects the widget on the auto-init path with no ios props block', () => {
@@ -450,78 +470,58 @@ describe('withCIOIos', () => {
 
       expect(mockWithLiveActivityInfoPlist).not.toHaveBeenCalled();
       expect(mockWithCioLiveActivityWidgetXcodeProject).not.toHaveBeenCalled();
-      expect(mockWithCioXcodeProject).not.toHaveBeenCalled();
+      expect(mockWithCioPodfile).toHaveBeenCalledWith(mockConfig, switches());
       expect(mockWithCioLiveActivityDisableGuard).toHaveBeenCalledWith(
         mockConfig
       );
     });
   });
-
-    it('adds both subspecs when geofence and live activities are enabled together', () => {
-      const props: CustomerIOPluginOptionsIOS = {
-        iosPath: '/test/ios',
-        pushNotification: { provider: 'apn' },
-      };
-
-      withCIOIos(mockConfig, undefined, props, undefined, { enabled: true }, { enabled: true });
-
-      expect(mockWithGeofenceAppDelegate).toHaveBeenCalledTimes(1);
-      expect(mockWithLiveActivityInfoPlist).toHaveBeenCalledTimes(1);
-      expect(mockWithCioXcodeProject).toHaveBeenCalledWith(
-        mockConfig,
-        expect.objectContaining({
-          podfileOptions: {
-            locationEnabled: false,
-            geofenceEnabled: true,
-            hasPush: true,
-            liveNotificationsEnabled: true,
-            useFirebaseFromApp: false,
-          },
-        }),
-      );
-    });
 });
 
+describe('Firebase for the fcm provider', () => {
+  const config = { name: 'Test App', slug: 'test-app', sdkVersion: '55.0.0' };
 
-describe('useFirebaseFromApp', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('asks the Podfile for fcm-core when an FCM app sets it', () => {
+  it('links FirebaseMessaging when the plugin owns Firebase', () => {
+    withCIOIos(config, undefined, { iosPath: '/test/ios', pushNotification: { provider: 'fcm' } });
+
+    expect(mockWithCioFirebaseMessaging).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds no Firebase when the app brings its own', () => {
     withCIOIos(
-      { name: 'Test App', slug: 'test-app', sdkVersion: '55.0.0' },
+      config,
       undefined,
       { iosPath: '/test/ios', pushNotification: { provider: 'fcm', useFirebaseFromApp: true } }
     );
 
-    expect(mockWithCioXcodeProject).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        podfileOptions: expect.objectContaining({ hasPush: true, useFirebaseFromApp: true }),
-      })
-    );
+    expect(mockWithCioFirebaseMessaging).not.toHaveBeenCalled();
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it('keeps the APN subspec and warns when an APN app sets it', () => {
+  it('adds no Firebase for the apn provider and warns that useFirebaseFromApp has no effect', () => {
     withCIOIos(
-      { name: 'Test App', slug: 'test-app', sdkVersion: '55.0.0' },
+      config,
       undefined,
       { iosPath: '/test/ios', pushNotification: { provider: 'apn', useFirebaseFromApp: true } }
     );
 
-    expect(mockWithCioXcodeProject).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        podfileOptions: expect.objectContaining({ useFirebaseFromApp: false }),
-      })
-    );
+    expect(mockWithCioFirebaseMessaging).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(
       'ios.pushNotification.useFirebaseFromApp only applies to the fcm provider, so it has no effect here.'
     );
   });
+
+  it('adds no Firebase when push is not configured', () => {
+    withCIOIos(config, undefined, { iosPath: '/test/ios' }, { enabled: true });
+
+    expect(mockWithCioFirebaseMessaging).not.toHaveBeenCalled();
+  });
 });
+
 
 describe('NSE apiHost with automatic initialization', () => {
   it('passes the derived key and region along with a pushNotification.apiHost to NSE generation', () => {

@@ -13,12 +13,14 @@ jest.mock('@expo/config-plugins', () => ({
     }),
 }));
 
-// The first thing the widget injection does is append its Podfile target, so failing it here stands
-// in for any runtime failure part-way through building the extension.
-jest.mock('../../plugin/src/helpers/utils/injectCIOPodfileCode', () => ({
-  injectCIOLiveActivityWidgetPodfileCode: jest.fn(() =>
-    Promise.reject(new Error('Podfile not found')),
-  ),
+// The first thing the widget injection does is create its directory, so failing it here stands in
+// for any runtime failure part-way through building the extension.
+jest.mock('../../plugin/src/helpers/utils/fileManagement', () => ({
+  FileManagement: {
+    mkdir: jest.fn(() => {
+      throw new Error('ios directory not writable');
+    }),
+  },
 }));
 
 import { withCioLiveActivityWidgetXcodeProject } from '../../plugin/src/ios/withCioLiveActivityWidgetXcodeProject';
@@ -31,7 +33,7 @@ const config = {
 } as ExpoConfig;
 
 describe('withCioLiveActivityWidgetXcodeProject failure handling', () => {
-  // NSSupportsLiveActivities and the `liveactivities` pod subspec are applied by mods that have
+  // NSSupportsLiveActivities and the Live Activities module switch are applied by mods that have
   // already run by this point. Logging and returning the config would leave a project advertising
   // Live Activities support with no extension to render them — configured-looking, permanently
   // silent. Failing the prebuild is what makes the problem visible.
@@ -41,6 +43,6 @@ describe('withCioLiveActivityWidgetXcodeProject failure handling', () => {
         props: { iosPath: '/test/ios' },
         liveNotifications: { types: [] },
       }) as unknown as Promise<unknown>,
-    ).rejects.toThrow(/Live Activity widget failed: .*Podfile not found/);
+    ).rejects.toThrow(/Live Activity widget failed: .*ios directory not writable/);
   });
 });

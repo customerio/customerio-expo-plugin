@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import * as semver from 'semver';
 
 const RN_SDK_PACKAGE = 'customerio-reactnative';
 const REACT_NATIVE_PACKAGE = 'react-native';
@@ -110,6 +111,50 @@ export function tryResolveRNSDK(fromDir: string): ResolvedRNSDK | null {
 export function tryReadRNSDKVersion(fromDir: string): string | null {
   const resolved = tryResolveRNSDK(fromDir);
   return resolved ? readVersion(resolved.packageJsonPath) : null;
+}
+
+// First customerio-reactnative version whose podspec gets the Customer.io iOS SDK from its Swift
+// package (through React Native's `spm_dependency`) instead of from CocoaPods pods.
+export const MIN_RN_SDK_VERSION_FOR_SWIFT_PACKAGES = '8.0.0';
+
+// Stops prebuild when an older customerio-reactnative is installed. This plugin no longer writes the
+// pod lines that version needs, and it links the extensions to the iOS SDK's Swift package, so the
+// app would either miss the modules it imports or carry two copies of the SDK. An unreadable version
+// is let through: `pod install` still reports what it can't find.
+export function assertRNSDKUsesSwiftPackages(fromDir: string): void {
+  const installed = tryReadRNSDKVersion(fromDir);
+  const coerced = installed ? semver.coerce(installed) : null;
+  if (installed && coerced && semver.lt(coerced, MIN_RN_SDK_VERSION_FOR_SWIFT_PACKAGES)) {
+    throw new Error(
+      `This version of customerio-expo-plugin needs ${RN_SDK_PACKAGE} ${MIN_RN_SDK_VERSION_FOR_SWIFT_PACKAGES} or later, ` +
+        `but ${installed} is installed. From ${MIN_RN_SDK_VERSION_FOR_SWIFT_PACKAGES}, the Customer.io iOS SDK comes from its ` +
+        `Swift package instead of CocoaPods pods. Update ${RN_SDK_PACKAGE}, or keep customerio-expo-plugin 4.x.`
+    );
+  }
+}
+
+// The exact customerio-ios version the installed customerio-reactnative builds against, read from
+// its package.json (`"cioNativeiOSSdkVersion": "= 5.3.1"` -> `5.3.1`). The extensions the plugin
+// generates must link this same version: the app's pods and the app's own project resolve
+// customerio-ios in one Swift package graph, and two different exact versions can't both resolve.
+export function readCustomerIOiOSVersion(fromDir: string): string {
+  const { packageJsonPath } = resolveRNSDK(fromDir);
+  let declared: unknown;
+  try {
+    declared = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8')).cioNativeiOSSdkVersion;
+  } catch {
+    declared = undefined;
+  }
+  const version =
+    typeof declared === 'string' ? declared.trim().replace(/^=\s*/, '') : '';
+  if (!semver.valid(version)) {
+    throw new Error(
+      `Could not read the Customer.io iOS SDK version from ${packageJsonPath}: expected ` +
+        `"cioNativeiOSSdkVersion" to be an exact version such as "= 5.3.1", found ${JSON.stringify(declared)}. ` +
+        `Reinstall ${RN_SDK_PACKAGE}.`
+    );
+  }
+  return version;
 }
 
 // Same as tryResolveRNSDK but throws a clear error when the package is missing.

@@ -33,9 +33,10 @@ import { withGeofenceAppDelegate } from './withGeofenceAppDelegate';
 import { withGoogleServicesJsonFile } from './withGoogleServicesJsonFile';
 import { withLiveActivityInfoPlist } from './withLiveActivityInfoPlist';
 import { withCioNotificationsXcodeProject } from './withNotificationsXcodeProject';
+import { withCioPodfile } from './withCioPodfile';
 import {
+  withCioFirebaseMessaging,
   withCioPushDisableGuard,
-  withCioXcodeProject,
 } from './withXcodeProject';
 
 export function withCIOIos(
@@ -56,10 +57,15 @@ export function withCIOIos(
     liveNotifications,
     sdkConfig
   );
-  // Location, geofence and live notifications all reach iOS the same way: the Podfile switches from
-  // the single push subspec to the explicit :subspecs array as soon as any of them is on.
-  const optionalModulesEnabled =
-    locationEnabled || geofenceEnabled || liveNotificationsEnabled;
+
+  // Location, geofence and Live Notifications reach iOS as Podfile switches that tell the
+  // customerio-reactnative podspec which Customer.io modules to link. Written on every prebuild,
+  // with whatever is off set to false, so the podspec never falls back to another source.
+  config = withCioPodfile(config, {
+    locationEnabled,
+    geofenceEnabled,
+    liveActivitiesEnabled: liveNotificationsEnabled,
+  });
 
   if (platformConfig) {
     validateIosOptions(platformConfig);
@@ -110,17 +116,9 @@ export function withCIOIos(
       mergeConfigWithEnvValues(platformConfig, sdkConfig);
     platformConfig.pushNotification.apiHost = resolveNseApiHost(platformConfig, sdkConfig);
     config = withCioNotificationsXcodeProject(config, platformConfig);
-    config = withCioXcodeProject(config, {
-      ...platformConfig,
-      podfileOptions: {
-        locationEnabled,
-        geofenceEnabled,
-        hasPush: true,
-        liveNotificationsEnabled,
-        useFirebaseFromApp:
-          useFirebaseFromApp && isFcmPushProvider(platformConfig),
-      },
-    });
+    if (isFcmPushProvider(platformConfig) && !useFirebaseFromApp) {
+      config = withCioFirebaseMessaging(config);
+    }
     config = withGoogleServicesJsonFile(config, platformConfig);
 
     // Merge App Group entitlements on host only when appGroupId is explicitly set
@@ -154,57 +152,33 @@ export function withCIOIos(
       liveNotificationsEnabled,
       usesSceneLifecycle
     );
-    if (optionalModulesEnabled) {
-      config = withCioXcodeProject(config, {
-        ...platformConfig,
-        podfileOptions: {
-          locationEnabled,
-          geofenceEnabled,
-          hasPush: false,
-          liveNotificationsEnabled,
-        },
-      });
-    }
-  } else if (optionalModulesEnabled) {
-    // No push, no config. Still add the Podfile subspecs so the relevant native modules are
-    // compiled in and their flags set (CIO_LOCATION_ENABLED / CIO_GEOFENCE_ENABLED, live activities).
+  } else if (liveNotificationsEnabled && isSwiftProject) {
+    // No push, no config. The Podfile switches above already link the optional modules and set their
+    // flags (CIO_LOCATION_ENABLED / CIO_GEOFENCE_ENABLED, live activities).
     //
     // Live Notifications additionally needs the AppDelegate to route a tapped activity's URL through
     // the SDK. Without it the activity still renders, but the `opened` metric is never reported and
     // the deep link the activity carries is never forwarded. `withCIOIosSwift` is built for exactly
     // this shape — no push and no SDK config — and calls the Live Activities module directly, since
-    // `CioSdkAppDelegateHandler` imports the push module this configuration does not install.
-    if (isSwiftProject) {
-      if (liveNotificationsEnabled) {
-        config = withCIOIosSwift(
-          config,
-          sdkConfig,
-          platformConfig,
-          location,
-          geofence,
-          liveNotificationsEnabled,
-          usesSceneLifecycle
-        );
-      }
-    }
-    config = withCioXcodeProject(config, {
-      ...platformConfig,
-      podfileOptions: {
-        locationEnabled,
-        geofenceEnabled,
-        hasPush: false,
-        liveNotificationsEnabled,
-      },
-    });
+    // `CioSdkAppDelegateHandler` imports the push module this configuration does not use.
+    config = withCIOIosSwift(
+      config,
+      sdkConfig,
+      platformConfig,
+      location,
+      geofence,
+      liveNotificationsEnabled,
+      usesSceneLifecycle
+    );
   }
 
   // Live Activities: set the host Info.plist flag and inject the widget extension target,
   // independent of push. Requires iOS 16.2+.
   // Not gated on `platformConfig`: an app can enable Live Notifications without declaring an `ios`
   // block (app.json is untyped, so `ios` being required in the TypeScript options doesn't enforce it),
-  // and the widget reads only optional values from it. Requiring it here still added the Podfile
-  // subspec while skipping the plist key and the widget target, leaving nothing able to start or
-  // render an activity and no warning to say why. Location and geofence already work without one.
+  // and the widget reads only optional values from it. Requiring it here still turned the Live
+  // Activities module on while skipping the plist key and the widget target, leaving nothing able to
+  // start or render an activity and no warning to say why. Location and geofence already work without one.
   if (liveNotificationsEnabled) {
     config = withLiveActivityInfoPlist(config);
     config = withCioLiveActivityWidgetXcodeProject(config, {

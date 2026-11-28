@@ -16,10 +16,6 @@ jest.mock('@expo/config-plugins', () => ({
     }),
 }));
 
-jest.mock('../../plugin/src/helpers/utils/injectCIOPodfileCode', () => ({
-  injectCIOLiveActivityWidgetPodfileCode: jest.fn(),
-}));
-
 import { withCioLiveActivityDisableGuard } from '../../plugin/src/ios/withCioLiveActivityWidgetXcodeProject';
 
 const config = { name: 'Test App', slug: 'test-app' } as ExpoConfig;
