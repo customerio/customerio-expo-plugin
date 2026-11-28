@@ -33,6 +33,16 @@ options, apart from `ios.useFrameworks` (below).
   `ios.pushNotification.useFirebaseFromApp`, the plugin adds FirebaseMessaging from
   `https://github.com/firebase/firebase-ios-sdk.git` (8.7.0 up to, not including, 14.0.0, the range 4.x
   allowed) to the app target, in place of the Firebase pods 4.x installed.
+- **If your app has its own Firebase, set `useFirebaseFromApp` before you upgrade.** That covers React
+  Native Firebase and any Firebase pods in your Podfile. On 4.x an app with Firebase pods could leave it
+  unset, because CocoaPods merged them with the ones Customer.io added; on 5.0 the app would link two
+  copies of Firebase and fail to build. With `useFirebaseFromApp`, the plugin adds no Firebase and the
+  Customer.io code finds your app's Firebase at runtime. If an earlier 5.x prebuild added the plugin's
+  Firebase, the next prebuild takes it out again.
+
+  ```json
+  ["customerio-expo-plugin", { "ios": { "pushNotification": { "provider": "fcm", "useFirebaseFromApp": true } } }]
+  ```
 
 - **`ios.useFrameworks` in the plugin options no longer does anything.** It only set the linkage of
   the extension targets' pods, and there are none now. Remove it; prebuild warns while it's set. Keep

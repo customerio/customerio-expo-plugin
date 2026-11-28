@@ -3,6 +3,7 @@ const xcode = require('xcode');
 import {
   addSwiftPackageProducts,
   findApplicationTargetName,
+  removeSwiftPackageProducts,
   type RemoteSwiftPackage,
 } from '../../../plugin/src/helpers/utils/xcodeSwiftPackages';
 import { getFixturePath } from '../../utils';
@@ -232,5 +233,93 @@ describe('ios scenarios — findApplicationTargetName', () => {
 
   it('falls back to the application target when the project name matches none', () => {
     expect(findApplicationTargetName(load('multi_target.pbxproj'), 'Renamed')).toBe('ExpoTestbed');
+  });
+});
+
+describe('ios scenarios — removeSwiftPackageProducts', () => {
+  const PLUGIN_FIREBASE: RemoteSwiftPackage = {
+    url: 'https://github.com/firebase/firebase-ios-sdk.git',
+    requirement: { kind: 'versionRange', minimumVersion: '8.7.0', maximumVersion: '14.0.0' },
+  };
+  const remove = (project: Project) =>
+    removeSwiftPackageProducts(project, {
+      targetName: 'ExpoTestbed',
+      swiftPackage: PLUGIN_FIREBASE,
+      products: ['FirebaseMessaging'],
+    });
+
+  it('takes out the link and the reference the plugin added, back to the original project', () => {
+    const project = load('with_existing_nse.pbxproj');
+    const original = load('with_existing_nse.pbxproj').writeSync();
+    addSwiftPackageProducts(project, {
+      targetName: 'ExpoTestbed',
+      swiftPackage: PLUGIN_FIREBASE,
+      products: ['FirebaseMessaging'],
+    });
+
+    remove(project);
+
+    const reread = reparse(project);
+    expect(packageReferences(reread)).toEqual([]);
+    expect(linkedProducts(reread, 'ExpoTestbed')).toEqual([]);
+    expect(section(reread, 'XCSwiftPackageProductDependency')).toEqual([]);
+    expect(project.writeSync()).toBe(original);
+  });
+
+  it("leaves a reference the app added with its own version, and what's linked from it", () => {
+    const project = load('with_existing_nse.pbxproj');
+    addSwiftPackageProducts(project, {
+      targetName: 'ExpoTestbed',
+      swiftPackage: {
+        url: PLUGIN_FIREBASE.url,
+        requirement: { kind: 'upToNextMajorVersion', minimumVersion: '12.17.0' } as never,
+      },
+      products: ['FirebaseMessaging'],
+    });
+    const before = project.writeSync();
+
+    remove(project);
+
+    expect(project.writeSync()).toBe(before);
+  });
+
+  it('leaves a reference with the same range but another spelling of the URL', () => {
+    const project = load('with_existing_nse.pbxproj');
+    addSwiftPackageProducts(project, {
+      targetName: 'ExpoTestbed',
+      swiftPackage: { ...PLUGIN_FIREBASE, url: 'https://github.com/firebase/firebase-ios-sdk' },
+      products: ['FirebaseMessaging'],
+    });
+    const before = project.writeSync();
+
+    remove(project);
+
+    expect(project.writeSync()).toBe(before);
+  });
+
+  // React Native Firebase links FirebaseCore into the app target through any reference with its URL,
+  // which can be the plugin's.
+  it('keeps the reference while another product still links from it', () => {
+    const project = load('with_existing_nse.pbxproj');
+    addSwiftPackageProducts(project, {
+      targetName: 'ExpoTestbed',
+      swiftPackage: PLUGIN_FIREBASE,
+      products: ['FirebaseMessaging', 'FirebaseCore'],
+    });
+
+    remove(project);
+
+    const reread = reparse(project);
+    expect(linkedProducts(reread, 'ExpoTestbed')).toEqual(['FirebaseCore']);
+    expect(packageReferences(reread)).toHaveLength(1);
+  });
+
+  it('changes nothing when the plugin never added the link', () => {
+    const project = load('with_existing_nse.pbxproj');
+    const before = project.writeSync();
+
+    remove(project);
+
+    expect(project.writeSync()).toBe(before);
   });
 });

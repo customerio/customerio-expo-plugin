@@ -10,9 +10,15 @@ import {
 import {
   addSwiftPackageProducts,
   findApplicationTargetName,
+  removeSwiftPackageProducts,
 } from '../helpers/utils/xcodeSwiftPackages';
 
 const PUSH_HANDLER_FILENAME = 'CioSdkAppDelegateHandler.swift';
+
+const FIREBASE_MESSAGING_PACKAGE = {
+  url: FIREBASE_IOS_SDK_PACKAGE_URL,
+  requirement: FIREBASE_IOS_SDK_REQUIREMENT,
+};
 
 /**
  * The generated push handler imports the selected push module. Removing that module while leaving the
@@ -65,10 +71,7 @@ export const withCioFirebaseMessaging: ConfigPlugin = (config) => {
         props.modResults,
         props.modRequest.projectName
       ),
-      swiftPackage: {
-        url: FIREBASE_IOS_SDK_PACKAGE_URL,
-        requirement: FIREBASE_IOS_SDK_REQUIREMENT,
-      },
+      swiftPackage: FIREBASE_MESSAGING_PACKAGE,
       products: ['FirebaseMessaging'],
       // The app may already use firebase-ios-sdk for other products, at a version it chose.
       keepExistingRequirement: true,
@@ -76,3 +79,27 @@ export const withCioFirebaseMessaging: ConfigPlugin = (config) => {
     return props;
   });
 };
+
+/**
+ * When the plugin doesn't own Firebase (the apn provider, or `useFirebaseFromApp`), takes out the
+ * FirebaseMessaging link {@link withCioFirebaseMessaging} added on an earlier prebuild. Left in, an app
+ * that now brings its own Firebase would link it twice. Only the plugin's own reference (its exact
+ * URL and version range) is touched.
+ */
+export const withoutCioFirebaseMessaging: ConfigPlugin = (config) => {
+  return withXcodeProject(config, (props) => {
+    let targetName: string;
+    try {
+      targetName = findApplicationTargetName(props.modResults, props.modRequest.projectName);
+    } catch {
+      return props;
+    }
+    removeSwiftPackageProducts(props.modResults, {
+      targetName,
+      swiftPackage: FIREBASE_MESSAGING_PACKAGE,
+      products: ['FirebaseMessaging'],
+    });
+    return props;
+  });
+};
+

@@ -40,6 +40,7 @@ import {
 import {
   withCioFirebaseMessaging,
   withCioPushDisableGuard,
+  withoutCioFirebaseMessaging,
 } from './withXcodeProject';
 
 export function withCIOIos(
@@ -122,9 +123,6 @@ export function withCIOIos(
       mergeConfigWithEnvValues(platformConfig, sdkConfig);
     platformConfig.pushNotification.apiHost = resolveNseApiHost(platformConfig, sdkConfig);
     config = withCioNotificationsXcodeProject(config, platformConfig);
-    if (isFcmPushProvider(platformConfig) && !useFirebaseFromApp) {
-      config = withCioFirebaseMessaging(config);
-    }
     config = withGoogleServicesJsonFile(config, platformConfig);
 
     // Merge App Group entitlements on host only when appGroupId is explicitly set
@@ -177,6 +175,16 @@ export function withCIOIos(
       usesSceneLifecycle
     );
   }
+
+  // The plugin adds FirebaseMessaging only for the fcm provider without useFirebaseFromApp. Any other
+  // configuration takes out a link an earlier prebuild added, so the app never links Firebase twice.
+  const pluginOwnsFirebase =
+    platformConfig?.pushNotification !== undefined &&
+    isFcmPushProvider(platformConfig) &&
+    platformConfig.pushNotification.useFirebaseFromApp !== true;
+  config = pluginOwnsFirebase
+    ? withCioFirebaseMessaging(config)
+    : withoutCioFirebaseMessaging(config);
 
   // Live Activities: set the host Info.plist flag and inject the widget extension target,
   // independent of push. Requires iOS 16.2+.

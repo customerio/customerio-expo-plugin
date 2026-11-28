@@ -158,6 +158,30 @@ export const CIO_REGISTER_PUSHNOTIFICATION_SNIPPET = `
     }
   }`;
 
+// How the FCM push handler gets Firebase configured. When the plugin adds Firebase, the app target
+// links FirebaseCore and calls it directly.
+export const CIO_FIREBASE_CORE_IMPORT_SNIPPET = 'import FirebaseCore\n';
+export const CIO_CONFIGURE_FIREBASE_SNIPPET = `if (FirebaseApp.app() == nil) {
+      FirebaseApp.configure()
+    }`;
+
+// With ios.pushNotification.useFirebaseFromApp the app brings Firebase, from pods or from React Native
+// Firebase's Swift packages, and the app target may not link FirebaseCore itself (React Native
+// Firebase links it there only on a second pod install). Finding FirebaseApp through the
+// Objective-C runtime, the way the Customer.io SDK finds FirebaseMessaging, leaves the app target with
+// no link-time Firebase dependency.
+export const CIO_CONFIGURE_FIREBASE_FROM_APP_SNIPPET = `// The app brings Firebase (useFirebaseFromApp), so find FirebaseApp at runtime rather than linking it.
+    if let firebaseAppClass = NSClassFromString("FIRApp"),
+       let firebaseApp = firebaseAppClass as AnyObject as? NSObjectProtocol,
+       firebaseApp.responds(to: NSSelectorFromString("defaultApp")),
+       firebaseApp.responds(to: NSSelectorFromString("configure")) {
+      if firebaseApp.perform(NSSelectorFromString("defaultApp"))?.takeUnretainedValue() == nil {
+        _ = firebaseApp.perform(NSSelectorFromString("configure"))
+      }
+    } else {
+      NSLog("[CustomerIO] Firebase is not in this app, so Customer.io can't receive an FCM token. ios.pushNotification.useFirebaseFromApp is set: add Firebase to the app, for example with React Native Firebase, or remove useFirebaseFromApp so the Customer.io plugin adds it.")
+    }`;
+
 export const CIO_REGISTER_PUSHNOTIFICATION_SNIPPET_v2 = `
     let center  = UNUserNotificationCenter.current()
     center.requestAuthorization(options: [.sound, .alert, .badge]) { (granted, error) in

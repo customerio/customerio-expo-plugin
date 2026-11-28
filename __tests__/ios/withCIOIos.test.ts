@@ -7,6 +7,7 @@ import type { CustomerIOPluginGeofenceOptions, CustomerIOPluginLocationOptions, 
 const mockWithCioPodfile = jest.fn((config: ExpoConfig, _switches?: object) => config);
 const mockWithUseFrameworksDeprecationWarning = jest.fn((config: ExpoConfig) => config);
 const mockWithCioFirebaseMessaging = jest.fn((config: ExpoConfig) => config);
+const mockWithoutCioFirebaseMessaging = jest.fn((config: ExpoConfig) => config);
 const mockWithCioPushDisableGuard = jest.fn((config: ExpoConfig) => config);
 const mockWithCIOIosSwift = jest.fn((config: ExpoConfig, ..._args: unknown[]) => config);
 const mockWithAppDelegateModifications = jest.fn((config: ExpoConfig) => config);
@@ -30,6 +31,8 @@ jest.mock('@expo/config-plugins', () => ({
 jest.mock('../../plugin/src/ios/withXcodeProject', () => ({
   withCioFirebaseMessaging: (config: ExpoConfig) =>
     mockWithCioFirebaseMessaging(config),
+  withoutCioFirebaseMessaging: (config: ExpoConfig) =>
+    mockWithoutCioFirebaseMessaging(config),
   withCioPushDisableGuard: (config: ExpoConfig) =>
     mockWithCioPushDisableGuard(config),
 }));
@@ -512,9 +515,11 @@ describe('Firebase for the fcm provider', () => {
     withCIOIos(config, undefined, { iosPath: '/test/ios', pushNotification: { provider: 'fcm' } });
 
     expect(mockWithCioFirebaseMessaging).toHaveBeenCalledTimes(1);
+    expect(mockWithoutCioFirebaseMessaging).not.toHaveBeenCalled();
   });
 
-  it('adds no Firebase when the app brings its own', () => {
+  // An earlier prebuild may have linked it while the plugin owned Firebase.
+  it('takes out its own Firebase link when the app brings Firebase', () => {
     withCIOIos(
       config,
       undefined,
@@ -522,10 +527,11 @@ describe('Firebase for the fcm provider', () => {
     );
 
     expect(mockWithCioFirebaseMessaging).not.toHaveBeenCalled();
+    expect(mockWithoutCioFirebaseMessaging).toHaveBeenCalledTimes(1);
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it('adds no Firebase for the apn provider and warns that useFirebaseFromApp has no effect', () => {
+  it('takes out its own Firebase link for the apn provider and warns that useFirebaseFromApp has no effect', () => {
     withCIOIos(
       config,
       undefined,
@@ -533,18 +539,19 @@ describe('Firebase for the fcm provider', () => {
     );
 
     expect(mockWithCioFirebaseMessaging).not.toHaveBeenCalled();
+    expect(mockWithoutCioFirebaseMessaging).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
       'ios.pushNotification.useFirebaseFromApp only applies to the fcm provider, so it has no effect here.'
     );
   });
 
-  it('adds no Firebase when push is not configured', () => {
+  it('takes out its own Firebase link when push is not configured', () => {
     withCIOIos(config, undefined, { iosPath: '/test/ios' }, { enabled: true });
 
     expect(mockWithCioFirebaseMessaging).not.toHaveBeenCalled();
+    expect(mockWithoutCioFirebaseMessaging).toHaveBeenCalledTimes(1);
   });
 });
-
 
 describe('NSE apiHost with automatic initialization', () => {
   it('passes the derived key and region along with a pushNotification.apiHost to NSE generation', () => {
