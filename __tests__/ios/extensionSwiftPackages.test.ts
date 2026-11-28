@@ -353,6 +353,25 @@ describe('Notification Service Extension Swift package', () => {
     );
   });
 
+  // The source the target compiles is the truth, wherever the app moved it, ahead of what is linked.
+  it('reads the push module from the extension source the target compiles, after the app renamed it', async () => {
+    setUpProject('vanilla.pbxproj');
+    await runNseMod('apn');
+    const nseDir = path.join(mockProjectRoot, 'ios', 'NotificationService');
+    fs.rmSync(path.join(nseDir, 'NotificationService.swift'));
+    fs.writeFileSync(path.join(nseDir, 'PushService.swift'), 'import Foundation\nimport CioMessagingPushFCM\n');
+    const [[ref, fileRef]] = objectsOf('PBXFileReference').filter(
+      ([, f]) => String(f.path).replace(/"/g, '') === 'NotificationService.swift'
+    );
+    mockProject.hash.project.objects.PBXFileReference[ref] = { ...fileRef, path: 'PushService.swift' };
+    jest.clearAllMocks();
+
+    await runNseMod('fcm');
+
+    expect(swiftPackageLinks('NotificationService')).toContain('MessagingPushFCM @ 5.0.0 up to next major');
+    expect(logger.warn).not.toHaveBeenCalledWith(expect.stringContaining('the extension was generated for'));
+  });
+
   // With no widget, the extension is the only thing that moves the shared customerio-ios requirement.
   it("moves a retained extension's requirement with the pin when its source moved and useRichPush is off", async () => {
     setUpProject('with_existing_nse.pbxproj');

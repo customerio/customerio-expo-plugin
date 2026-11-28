@@ -11,8 +11,8 @@ options, apart from `ios.useFrameworks` (below).
   new versions on December 2, 2026, so new customerio-ios versions can't be published there.
   customerio-reactnative 7.4.0 with plugin 4.6.0 ships customerio-ios 5.3.1, the last version on trunk.
   Prebuild stops with a message if an older customerio-reactnative is installed. As before, each plugin
-  release works with one exact customerio-reactnative version, its peer dependency: if npm reports a
-  peer dependency conflict, install the version it names.
+  release works with one exact customerio-reactnative version, its peer dependency: plugin 5.0.0 with
+  customerio-reactnative 8.0.0.
 - **No Customer.io pod is installed.** The plugin no longer writes pod lines. React Native's
   autolinking adds the customerio-reactnative pod, and that pod adds customerio-ios as a Swift package.
 - **Optional iOS modules and the push provider are Podfile switches.** The plugin writes this block at
@@ -70,7 +70,7 @@ options, apart from `ios.useFrameworks` (below).
 This is the default Expo setup: EAS Build runs prebuild for you.
 
 ```bash
-npm install customerio-expo-plugin@^5 customerio-reactnative@^8
+npm install customerio-expo-plugin@5.0.0 customerio-reactnative@8.0.0
 ```
 
 Build as usual. To build locally, regenerate the iOS project first:
@@ -87,7 +87,7 @@ during the build. Run it on your machine and commit the result.
 1. Update the packages:
 
    ```bash
-   npm install customerio-expo-plugin@^5 customerio-reactnative@^8
+   npm install customerio-expo-plugin@5.0.0 customerio-reactnative@8.0.0
    ```
 
 2. Update the iOS project in place, keeping your own changes to it. On Expo SDK 57 and later:

@@ -9,11 +9,12 @@ const testProjectPath = testAppPath();
 const pbxprojPath = path.join(testProjectPath, "ios", `${testAppName()}.xcodeproj`, "project.pbxproj");
 const appJson = require(path.join(testProjectPath, "app.json"));
 const plugin = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === "customerio-expo-plugin")[1];
-const provider = plugin.ios.pushNotification.provider;
-const ownsFirebase = provider === "fcm" && plugin.ios.pushNotification.useFirebaseFromApp !== true;
+const push = plugin.ios?.pushNotification;
+const provider = push?.provider;
+const ownsFirebase = provider === "fcm" && push.useFirebaseFromApp !== true;
 // Which extensions exist follows the app's own plugin config: test-app has both, while the compatibility
 // workflows' default config has rich push and no Live Notifications.
-const richPush = plugin.ios.pushNotification.useRichPush === true;
+const richPush = push?.useRichPush === true;
 const liveActivities = isLiveNotificationsEnabled(plugin.liveNotifications, plugin.config);
 
 const project = xcode.project(pbxprojPath);

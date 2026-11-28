@@ -115,12 +115,26 @@ const CUSTOMER_IO_POD_START = new RegExp(`^\\s*pod[\\s(]+['"]${CUSTOMER_IO_POD_N
 // The rest of what 4.x wrote: an extension's `target ... do`, its `use_frameworks!` line and `end`.
 const GENERATED_LINE = /^\s*(target\s+['"][^'"]+['"]\s+do|use_frameworks!.*|end)\s*$/;
 
-// A line's code without its `# comment` (pod arguments never contain ` #`).
-const code = (line: string) => line.replace(/(^|\s)#.*$/, '').trimEnd();
+// A line's code without its `# comment`. A `#` inside a quoted string, as in a path, is code.
+const code = (line: string) => {
+  let quote: string | undefined;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (quote) {
+      if (char === '\\') i++;
+      else if (char === quote) quote = undefined;
+    } else if (char === "'" || char === '"') {
+      quote = char;
+    } else if (char === '#') {
+      return line.slice(0, i).trimEnd();
+    }
+  }
+  return line.trimEnd();
+};
 
 // How many brackets a line of code leaves open, not counting any inside a quoted string.
 const openBrackets = (line: string) => {
-  const unquoted = line.replace(/'[^']*'|"[^"]*"/g, '');
+  const unquoted = line.replace(/'(\\.|[^'\\])*'|"(\\.|[^"\\])*"/g, '');
   return (unquoted.match(/[([{]/g) ?? []).length - (unquoted.match(/[)\]}]/g) ?? []).length;
 };
 

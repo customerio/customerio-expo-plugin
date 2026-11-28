@@ -299,19 +299,75 @@ const existingNseProvider = (
   iosPath: string,
   xcodeProject: XcodeProject,
 ): 'apn' | 'fcm' | undefined => {
-  const sourcePath = `${iosPath}/${CIO_NOTIFICATION_TARGET_NAME}/NotificationService.swift`;
-  if (FileManagement.exists(sourcePath)) {
+  const compiled = compiledSwiftSources(xcodeProject, iosPath, CIO_NOTIFICATION_TARGET_NAME);
+  const sources =
+    compiled.length > 0
+      ? compiled
+      : [`${iosPath}/${CIO_NOTIFICATION_TARGET_NAME}/NotificationService.swift`];
+  for (const sourcePath of sources.filter((source) => FileManagement.exists(source))) {
     const source = FileManagement.readFile(sourcePath);
     if (/^\s*import\s+CioMessagingPushFCM\b/m.test(source)) return 'fcm';
     if (/^\s*import\s+CioMessagingPushAPN\b/m.test(source)) return 'apn';
   }
-  // The source may have moved. Then the push module an earlier 5.x prebuild linked records it, and a 4.x
+  // The source may be gone. Then the push module an earlier 5.x prebuild linked records it, and a 4.x
   // project still has its extension's pod in the Podfile: this mod runs before the Podfile mod, which only
   // drops that pod once the extension links the package.
   const linked = linkedSwiftPackageProducts(xcodeProject, CIO_NOTIFICATION_TARGET_NAME) ?? [];
   if (linked.includes('MessagingPushFCM')) return 'fcm';
   if (linked.includes('MessagingPushAPN')) return 'apn';
   return legacyNseProvider(`${iosPath}/Podfile`);
+};
+
+/**
+ * Paths of the Swift files a target compiles, wherever the app moved or renamed them, resolved through the
+ * project's groups the way Xcode resolves them.
+ */
+const compiledSwiftSources = (
+  xcodeProject: XcodeProject,
+  iosPath: string,
+  targetName: string,
+): string[] => {
+  // The `xcode` library types parsed pbxproj objects as `any`.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type PbxObject = Record<string, any>;
+  const objects: Record<string, PbxObject> = xcodeProject.hash.project.objects;
+  const entries = (isa: string): [string, PbxObject][] =>
+    Object.entries(objects[isa] ?? {}).filter(([key]) => !key.endsWith('_comment'));
+  const target = entries('PBXNativeTarget').find(
+    ([, candidate]) => unquote(candidate.name) === targetName,
+  )?.[1];
+  if (!target) {
+    return [];
+  }
+
+  const groups = { ...objects.PBXGroup, ...objects.PBXVariantGroup };
+  const parentOf = new Map<string, string>();
+  for (const [id, group] of [...entries('PBXGroup'), ...entries('PBXVariantGroup')]) {
+    for (const child of group.children ?? []) {
+      parentOf.set(child.value, id);
+    }
+  }
+  const pathOf = (id: string, entry: PbxObject): string => {
+    const segments: string[] = [];
+    let currentId: string | undefined = id;
+    let current: PbxObject | undefined = entry;
+    while (current) {
+      if (current.path) segments.unshift(unquote(current.path));
+      const tree = unquote(current.sourceTree);
+      if (tree === '<absolute>') return path.join(...segments);
+      if (tree !== '<group>') break;
+      currentId = currentId ? parentOf.get(currentId) : undefined;
+      current = currentId ? groups[currentId] : undefined;
+    }
+    return path.join(iosPath, ...segments);
+  };
+
+  return ((target.buildPhases ?? []) as { value: string }[])
+    .flatMap((phase) => objects.PBXSourcesBuildPhase?.[phase.value]?.files ?? [])
+    .map((file: { value: string }) => objects.PBXBuildFile?.[file.value]?.fileRef as string | undefined)
+    .filter((ref): ref is string => ref !== undefined && objects.PBXFileReference?.[ref] !== undefined)
+    .filter((ref) => unquote(objects.PBXFileReference[ref].path).endsWith('.swift'))
+    .map((ref) => pathOf(ref, objects.PBXFileReference[ref]));
 };
 
 const legacyNseProvider = (podfilePath: string): 'apn' | 'fcm' | undefined => {
