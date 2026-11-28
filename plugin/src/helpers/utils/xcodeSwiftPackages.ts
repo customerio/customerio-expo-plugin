@@ -22,6 +22,12 @@ export type AddSwiftPackageProductsOptions = {
   swiftPackage: RemoteSwiftPackage;
   /** Library products of the package to link into the target's Frameworks phase. */
   products: string[];
+  /**
+   * Leave the version requirement of an existing reference to the same repository as it is, for a
+   * package the app may already depend on for its own reasons. Off by default: a package whose
+   * version the plugin owns has its requirement replaced, so a changed pin moves it.
+   */
+  keepExistingRequirement?: boolean;
 };
 
 // The `xcode` library types parsed pbxproj objects as `any`; these are its plain dictionaries.
@@ -84,7 +90,11 @@ export function findApplicationTargetName(
   return unquote(targets[app].name);
 }
 
-function ensurePackageReference(project: XcodeProject, swiftPackage: RemoteSwiftPackage): string {
+function ensurePackageReference(
+  project: XcodeProject,
+  swiftPackage: RemoteSwiftPackage,
+  keepExistingRequirement: boolean
+): string {
   const objects: PbxObjects = project.hash.project.objects;
   const references = section(objects, 'XCRemoteSwiftPackageReference');
   const wanted = normalizeRepositoryURL(swiftPackage.url);
@@ -94,8 +104,9 @@ function ensurePackageReference(project: XcodeProject, swiftPackage: RemoteSwift
   );
   const uuid = existing ?? newUuid(project);
   if (existing) {
-    // The version comes from the installed packages, so a changed pin moves the existing reference.
-    references[uuid].requirement = { ...swiftPackage.requirement };
+    if (!keepExistingRequirement) {
+      references[uuid].requirement = { ...swiftPackage.requirement };
+    }
   } else {
     references[uuid] = {
       isa: 'XCRemoteSwiftPackageReference',
@@ -147,13 +158,14 @@ function ensureFrameworksBuildPhase(project: XcodeProject, target: PbxObjects) {
  * Neither `@expo/config-plugins` nor the `xcode` library it wraps has an API for Swift packages, so
  * this writes the raw objects. The `xcode` library reads and writes them unchanged.
  *
- * Safe to run on every prebuild. An existing reference to the same repository is reused and its
- * version requirement replaced, so a changed pin updates the project in place. A product the target
- * already links is left alone, so nothing is linked twice. Nothing else on the target changes.
+ * Safe to run on every prebuild. An existing reference to the same repository is reused, and its
+ * version requirement replaced unless `keepExistingRequirement` is set, so a changed pin updates the
+ * project in place. A product the target already links is left alone, so nothing is linked twice.
+ * Nothing else on the target changes.
  */
 export function addSwiftPackageProducts(
   project: XcodeProject,
-  { targetName, swiftPackage, products }: AddSwiftPackageProductsOptions
+  { targetName, swiftPackage, products, keepExistingRequirement = false }: AddSwiftPackageProductsOptions
 ): void {
   const objects: PbxObjects = project.hash.project.objects;
   const found = findNativeTarget(objects, targetName);
@@ -162,7 +174,7 @@ export function addSwiftPackageProducts(
   }
   const { target } = found;
 
-  const packageUuid = ensurePackageReference(project, swiftPackage);
+  const packageUuid = ensurePackageReference(project, swiftPackage, keepExistingRequirement);
   const references = section(objects, 'XCRemoteSwiftPackageReference');
   const dependencies = section(objects, 'XCSwiftPackageProductDependency');
   const buildFiles = section(objects, 'PBXBuildFile');

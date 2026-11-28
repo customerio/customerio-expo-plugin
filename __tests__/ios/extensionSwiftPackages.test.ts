@@ -100,12 +100,12 @@ const runWidgetMod = () =>
     liveNotifications: { types: [] },
   }) as unknown as Promise<unknown>;
 
-const runNseMod = (provider: 'apn' | 'fcm') =>
+const runNseMod = (provider: 'apn' | 'fcm', useRichPush = true) =>
   withCioNotificationsXcodeProject(config, {
     iosPath: path.join(mockProjectRoot, 'ios'),
     pushNotification: {
       provider,
-      useRichPush: true,
+      useRichPush,
       env: { cdpApiKey: 'test_key', region: 'us' },
     },
   }) as unknown as Promise<unknown>;
@@ -200,6 +200,33 @@ describe('Notification Service Extension Swift package', () => {
     expect(buildSetting('NotificationService', 'DEVELOPMENT_TEAM')).toEqual(teamBefore);
     expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.3.1']);
     expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  // Only a clean prebuild removes a generated extension. 4.x left its pods, so it kept building; the
+  // push module its source imports stays linked for the same reason.
+  it('keeps an extension from an earlier prebuild building when useRichPush is turned off', async () => {
+    setUpProject('with_existing_nse.pbxproj');
+    const [uuid] = targetEntry('NotificationService')!;
+    const targets = mockProject.hash.project.objects.PBXNativeTarget;
+    targets[uuid].name = 'NotificationService';
+    targets[`${uuid}_comment`] = 'NotificationService';
+    const nseDir = path.join(mockProjectRoot, 'ios', 'NotificationService');
+    fs.mkdirSync(nseDir);
+    fs.writeFileSync(path.join(nseDir, 'NotificationService.swift'), 'import Foundation\nimport CioMessagingPushFCM\n');
+
+    await runNseMod('apn', false);
+
+    expect(swiftPackageLinks('NotificationService')).toEqual(['MessagingPushFCM @ 5.3.1']);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('npx expo prebuild --clean'));
+  });
+
+  it('adds nothing when useRichPush is off and there is no extension', async () => {
+    setUpProject('vanilla.pbxproj');
+
+    await runNseMod('apn', false);
+
+    expect(objectsOf('XCRemoteSwiftPackageReference')).toHaveLength(0);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('shares the widget\'s package reference', async () => {

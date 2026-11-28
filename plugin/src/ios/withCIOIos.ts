@@ -33,7 +33,10 @@ import { withGeofenceAppDelegate } from './withGeofenceAppDelegate';
 import { withGoogleServicesJsonFile } from './withGoogleServicesJsonFile';
 import { withLiveActivityInfoPlist } from './withLiveActivityInfoPlist';
 import { withCioNotificationsXcodeProject } from './withNotificationsXcodeProject';
-import { withCioPodfile } from './withCioPodfile';
+import {
+  withCioPodfile,
+  withUseFrameworksDeprecationWarning,
+} from './withCioPodfile';
 import {
   withCioFirebaseMessaging,
   withCioPushDisableGuard,
@@ -71,9 +74,7 @@ export function withCIOIos(
     validateIosOptions(platformConfig);
   }
   if (platformConfig?.useFrameworks !== undefined) {
-    logger.warn(
-      'ios.useFrameworks no longer has any effect and can be removed. Set linkage with expo-build-properties (ios.useFrameworks).'
-    );
+    config = withUseFrameworksDeprecationWarning(config);
   }
   if (
     platformConfig?.acknowledgedDeepLinkRouting === true &&

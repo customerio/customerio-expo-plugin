@@ -5,6 +5,7 @@ import { logger } from '../../plugin/src/utils/logger';
 import type { CustomerIOPluginGeofenceOptions, CustomerIOPluginLocationOptions, CustomerIOPluginOptionsIOS } from '../../plugin/src/types/cio-types';
 
 const mockWithCioPodfile = jest.fn((config: ExpoConfig, _switches?: object) => config);
+const mockWithUseFrameworksDeprecationWarning = jest.fn((config: ExpoConfig) => config);
 const mockWithCioFirebaseMessaging = jest.fn((config: ExpoConfig) => config);
 const mockWithCioPushDisableGuard = jest.fn((config: ExpoConfig) => config);
 const mockWithCIOIosSwift = jest.fn((config: ExpoConfig, ..._args: unknown[]) => config);
@@ -35,6 +36,8 @@ jest.mock('../../plugin/src/ios/withXcodeProject', () => ({
 jest.mock('../../plugin/src/ios/withCioPodfile', () => ({
   withCioPodfile: (config: ExpoConfig, switches?: object) =>
     mockWithCioPodfile(config, switches),
+  withUseFrameworksDeprecationWarning: (config: ExpoConfig) =>
+    mockWithUseFrameworksDeprecationWarning(config),
 }));
 jest.mock('../../plugin/src/ios/withCIOIosSwift', () => ({
   withCIOIosSwift: (config: ExpoConfig, ...args: unknown[]) =>
@@ -485,18 +488,16 @@ describe('ios.useFrameworks', () => {
     jest.clearAllMocks();
   });
 
-  it('warns that it no longer has any effect when set', () => {
+  it('says it no longer has any effect when set', () => {
     withCIOIos(config, undefined, { iosPath: '/test/ios', useFrameworks: 'static' });
 
-    expect(logger.warn).toHaveBeenCalledWith(
-      'ios.useFrameworks no longer has any effect and can be removed. Set linkage with expo-build-properties (ios.useFrameworks).'
-    );
+    expect(mockWithUseFrameworksDeprecationWarning).toHaveBeenCalledTimes(1);
   });
 
   it('says nothing when it is not set', () => {
     withCIOIos(config, undefined, { iosPath: '/test/ios' });
 
-    expect(logger.warn).not.toHaveBeenCalled();
+    expect(mockWithUseFrameworksDeprecationWarning).not.toHaveBeenCalled();
   });
 });
 

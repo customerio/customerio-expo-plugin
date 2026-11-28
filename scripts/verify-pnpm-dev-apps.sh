@@ -69,8 +69,12 @@ for podfile in "${PODFILES[@]}"; do
     continue
   fi
 
-  if ! grep -q "^# --- CustomerIO Module Switches START ---$" "$podfile"; then
-    echo "::error::$podfile has no Customer.io module switches block."
+  missing=""
+  for global in customerio_location_enabled customerio_geofence_enabled customerio_live_activities_enabled; do
+    grep -qE "^\\\$$global = (true|false)$" "$podfile" || missing="$missing \$$global"
+  done
+  if [ -n "$missing" ]; then
+    echo "::error::$podfile is missing the Customer.io module switches:$missing"
     failures=$((failures + 1))
     continue
   fi

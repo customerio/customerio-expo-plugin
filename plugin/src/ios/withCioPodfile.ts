@@ -5,6 +5,7 @@ import {
   applyCioPodfileChanges,
   type CioModuleSwitches,
 } from '../helpers/utils/injectCIOPodfileCode';
+import { logger } from '../utils/logger';
 import { assertRNSDKUsesSwiftPackages } from '../utils/resolveRNSDK';
 
 /**
@@ -18,6 +19,19 @@ export const withCioPodfile: ConfigPlugin<CioModuleSwitches> = (config, switches
     podfileConfig.modResults.contents = applyCioPodfileChanges(
       podfileConfig.modResults.contents,
       switches
+    );
+    return podfileConfig;
+  });
+};
+
+/**
+ * Says that `ios.useFrameworks` no longer does anything. In a mod, so it prints once per prebuild:
+ * Expo evaluates the config, and so the plugin function, several times.
+ */
+export const withUseFrameworksDeprecationWarning: ConfigPlugin = (config) => {
+  return withPodfile(config, (podfileConfig) => {
+    logger.warn(
+      'ios.useFrameworks no longer has any effect and can be removed. Set linkage with expo-build-properties (ios.useFrameworks).'
     );
     return podfileConfig;
   });

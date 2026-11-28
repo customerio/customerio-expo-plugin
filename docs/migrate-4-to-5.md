@@ -63,14 +63,24 @@ during the build. Run it on your machine and commit the result.
    npm install customerio-expo-plugin@^5 customerio-reactnative@^8
    ```
 
-2. Update the iOS project in place, keeping your own changes to it:
+2. Update the iOS project in place, keeping your own changes to it. On Expo SDK 57 and later:
 
    ```bash
    npx expo prebuild --no-clean --platform ios
    ```
 
-   From Expo SDK 58, a plain `npx expo prebuild` deletes and recreates `ios/`. Use `--no-clean` to
-   update the existing project, or `--clean` if `ios/` has no changes of your own.
+   On Expo SDK 56 and earlier, which have no `--no-clean` option:
+
+   ```bash
+   npx expo prebuild --platform ios
+   ```
+
+   From SDK 57, a plain `npx expo prebuild` deletes and recreates `ios/`, which also works if `ios/`
+   has no changes of your own.
+
+   If your project's Podfile had your own pods inside a Customer.io block (between
+   `# --- CustomerIO ... START ---` and `END` lines), prebuild removes the Customer.io lines and keeps
+   your pods, with the target they were in.
 
 3. Install pods:
 

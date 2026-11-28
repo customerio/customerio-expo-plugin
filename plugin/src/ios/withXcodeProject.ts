@@ -70,6 +70,8 @@ export const withCioFirebaseMessaging: ConfigPlugin = (config) => {
         requirement: FIREBASE_IOS_SDK_REQUIREMENT,
       },
       products: ['FirebaseMessaging'],
+      // The app may already use firebase-ios-sdk for other products, at a version it chose.
+      keepExistingRequirement: true,
     });
     return props;
   });

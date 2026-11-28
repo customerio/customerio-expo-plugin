@@ -20,8 +20,8 @@ const SWITCHES_BLOCK_END = '# --- CustomerIO Module Switches END ---';
  * Blocks customerio-expo-plugin 4.x wrote: the app target's customerio-reactnative subspec line and
  * the extension targets' Customer.io pods. Customer.io ships no pods any more (autolinking adds the
  * customerio-reactnative pod on its own, and the extensions link the iOS SDK's Swift package), so an
- * in-place prebuild of an older project removes them. The plugin owned these blocks, so anything
- * inside them goes too.
+ * in-place prebuild of an older project removes them. Pods an app added inside one of these blocks
+ * stay, with the target line around them.
  */
 const LEGACY_BLOCKS: ReadonlyArray<readonly [start: string, end: string]> = [
   ['# --- CustomerIO Host App START ---', '# --- CustomerIO Host App END ---'],
@@ -84,6 +84,10 @@ function upsertModuleSwitches(contents: string, block: string): string {
   return `${block}\n\n${contents}`;
 }
 
+// Pod lines 4.x wrote inside its blocks.
+const CUSTOMER_IO_POD_LINE = /^\s*pod\s+['"](customerio-reactnative|CustomerIO|CioFirebaseWrapper)/;
+const POD_LINE = /^\s*pod\s/;
+
 function removeManagedBlock(contents: string, startMarker: string, endMarker: string): string {
   const start = contents.indexOf(startMarker);
   if (start < 0) {
@@ -103,5 +107,20 @@ function removeManagedBlock(contents: string, startMarker: string, endMarker: st
   if (contents[end] === '\n') {
     end += 1;
   }
-  return `${contents.slice(0, start)}${contents.slice(end)}`;
+
+  // An extension block is a whole `target ... end`, so lines the app added to it keep their target
+  // and its `use_frameworks!` line. A block with no other pods goes entirely.
+  const kept = contents
+    .slice(start + startMarker.length, endMarkerStart)
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !CUSTOMER_IO_POD_LINE.test(line));
+  if (!kept.some((line) => POD_LINE.test(line))) {
+    return `${contents.slice(0, start)}${contents.slice(end)}`;
+  }
+
+  logger.warn(
+    `Removed the Customer.io pods from the block marked ${startMarker} in ios/Podfile and kept the other ` +
+      'pods in it, which are now yours to maintain.'
+  );
+  return `${contents.slice(0, start)}${kept.join('\n')}\n${contents.slice(end)}`;
 }

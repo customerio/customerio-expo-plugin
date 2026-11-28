@@ -59,6 +59,8 @@ const addNotificationServiceExtension = async (
 
     if (options.pushNotification?.useRichPush === true) {
       await addRichPushXcodeProj(options, xcodeProject);
+    } else {
+      keepRetainedNseBuilding(options, xcodeProject);
     }
     return xcodeProject;
   } catch (error: unknown) {
@@ -275,6 +277,36 @@ const linkNseSwiftPackage = (
     targetName: CIO_NOTIFICATION_TARGET_NAME,
     products: [isFcmProvider ? 'MessagingPushFCM' : 'MessagingPushAPN'],
   });
+};
+
+/**
+ * Turning `useRichPush` off doesn't remove an extension an earlier prebuild generated: only a clean
+ * prebuild does. 4.x left that extension's pods in place, so it kept building. Keep linking the push
+ * module its source imports for the same result, and say how to remove it.
+ */
+const keepRetainedNseBuilding = (
+  options: CustomerIOPluginOptionsIOS,
+  xcodeProject: XcodeProject,
+) => {
+  const hasTarget =
+    xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME) ??
+    xcodeProject.pbxTargetByName(`"${CIO_NOTIFICATION_TARGET_NAME}"`);
+  const sourcePath = `${options.iosPath}/${CIO_NOTIFICATION_TARGET_NAME}/NotificationService.swift`;
+  if (!hasTarget || !FileManagement.exists(sourcePath)) {
+    return;
+  }
+  const source = FileManagement.readFile(sourcePath);
+  const importsFcm = /^import CioMessagingPushFCM$/m.test(source);
+  if (!importsFcm && !/^import CioMessagingPushAPN$/m.test(source)) {
+    return;
+  }
+
+  linkNseSwiftPackage(xcodeProject, options.iosPath, importsFcm);
+  logger.warn(
+    `ios.pushNotification.useRichPush is off, but the ${CIO_NOTIFICATION_TARGET_NAME} extension an earlier prebuild ` +
+      'generated is still in the iOS project, so it stays linked to Customer.io. Run ' +
+      '`npx expo prebuild --clean --platform ios` to remove it.'
+  );
 };
 
 const addRichPushXcodeProj = async (

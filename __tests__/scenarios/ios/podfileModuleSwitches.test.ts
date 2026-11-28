@@ -134,6 +134,33 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
     expect(upgraded).not.toMatch(/pod '(customerio-reactnative|CustomerIO)/);
   });
 
+  // An app could add its own pods to the extension target inside the plugin's 4.x block (the test app
+  // did, for a shared Swift pod). Dropping them would break any extension code that imports them.
+  it("keeps the app's own pods from a 4.x extension block, with their target", () => {
+    const withAppPod = podfileFrom4x.replace(
+      "  pod 'customerio-reactnative-richpush/fcm'",
+      "  pod 'Sentry', '~> 9.0'\n  pod 'customerio-reactnative-richpush/fcm'"
+    );
+
+    const next = applyCioPodfileChanges(withAppPod, OFF);
+
+    expect(next.slice(next.indexOf("target 'NotificationService' do"))).toBe(
+      [
+        "target 'NotificationService' do",
+        '  use_frameworks! :linkage => :static',
+        "  pod 'Sentry', '~> 9.0'",
+        'end',
+        '',
+      ].join('\n')
+    );
+    expect(next).not.toMatch(/CustomerIO (Notification|Live Activity|Host App)/);
+    expect(next).not.toMatch(/pod '(customerio-reactnative|CustomerIO)/);
+    expect(applyCioPodfileChanges(next, OFF)).toBe(next);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('kept the other pods in it')
+    );
+  });
+
   it('falls back to the first target when the Podfile has no prepare_react_native_project!', () => {
     const podfile = "platform :ios, '16.4'\n\ntarget 'TestApp' do\nend\n";
 

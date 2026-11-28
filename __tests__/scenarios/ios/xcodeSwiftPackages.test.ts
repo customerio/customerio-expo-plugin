@@ -146,10 +146,10 @@ describe('ios scenarios — addSwiftPackageProducts', () => {
     ]);
   });
 
-  // React Native Firebase looks up its app-project reference by exact URL. A reference that only
-  // differs in spelling is still the same package, and adding a second one would give the workspace
-  // two packages with the same identity.
-  it('reuses a reference to the same repository spelled differently', () => {
+  // A reference that only differs in spelling is still the same package, and adding a second one
+  // would give the workspace two packages with the same identity. The app chose that reference's
+  // version, so with keepExistingRequirement it stays.
+  it('reuses a reference to the same repository spelled differently, keeping its version', () => {
     const project = load('with_existing_nse.pbxproj');
     addSwiftPackageProducts(project, {
       targetName: 'ExpoTestbed',
@@ -167,13 +167,14 @@ describe('ios scenarios — addSwiftPackageProducts', () => {
         requirement: { kind: 'versionRange', minimumVersion: '8.7.0', maximumVersion: '14.0.0' },
       },
       products: ['FirebaseMessaging'],
+      keepExistingRequirement: true,
     });
 
     const reread = reparse(project);
     expect(packageReferences(reread)).toEqual([
       {
         url: 'https://github.com/Firebase/firebase-ios-sdk/',
-        requirement: { kind: 'versionRange', minimumVersion: '8.7.0', maximumVersion: '14.0.0' },
+        requirement: { kind: 'exactVersion', version: '12.19.3' },
       },
     ]);
     expect(linkedProducts(reread, 'ExpoTestbed')).toEqual(['FirebaseCore', 'FirebaseMessaging']);
