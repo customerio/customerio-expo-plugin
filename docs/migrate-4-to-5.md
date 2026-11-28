@@ -46,11 +46,12 @@ options, apart from `ios.useFrameworks` (below).
   ["customerio-expo-plugin", { "ios": { "pushNotification": { "provider": "fcm", "useFirebaseFromApp": true } } }]
   ```
 
-  React Native Firebase in its default Swift Package Manager mode needs 26.3.3 or later. Earlier 26.x
-  versions copy Firebase's frameworks into the app only from the second `pod install`, so a fresh build,
-  which is what EAS does, fails at launch with `Library not loaded: @rpath/Firebase.framework/Firebase`,
-  with or without Customer.io. Update React Native Firebase, or switch it to pods with
-  `$RNFirebaseDisableSPM = true` at the top of the Podfile.
+  React Native Firebase in its Swift Package Manager mode needs 26.3.3 or later; 27.x, which brings
+  Firebase 13, only has that mode. Earlier 26.x versions copy Firebase's frameworks into the app only from
+  the second `pod install`, so a fresh build, which is what EAS does, fails at launch with
+  `Library not loaded: @rpath/Firebase.framework/Firebase`, with or without Customer.io. Update React
+  Native Firebase, or on 26.x switch it to pods with `$RNFirebaseDisableSPM = true` at the top of the
+  Podfile.
 
 - **`ios.useFrameworks` in the plugin options no longer does anything.** It only set the linkage of
   the extension targets' pods, and there are none now. Remove it; prebuild warns while it's set. Keep
