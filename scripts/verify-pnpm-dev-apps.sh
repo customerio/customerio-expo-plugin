@@ -5,13 +5,12 @@
 #
 # Two regression dimensions:
 #
-#   1. Every customerio-reactnative pod line in the Podfile must use the
-#      same :path => value. CocoaPods rejects "multiple dependencies with
-#      different sources" when our plugin and React Native autolinking
-#      emit different paths for the same package, which is the customer-
-#      reported failure under pnpm. The actual validity of the path is
-#      verified by `pod install` succeeding in the setup-test-app-pnpm{,
-#      -monorepo}.sh steps that ran before this script.
+#   1. The Podfile carries the Customer.io module switches and no Customer.io
+#      pod lines. The plugin used to write pod lines with a baked :path, which
+#      had to match what React Native autolinking emitted under pnpm; it now
+#      writes none, so autolinking's own customerio-reactnative pod is the only
+#      one. The actual validity of the install is verified by `pod install`
+#      succeeding in the steps that ran before this script.
 #
 #   2. `expoVersion` must be present in the installed customerio-reactnative
 #      package.json. The RN SDK reads this at runtime to set User-Agent
@@ -62,7 +61,7 @@ find_cio_pkg_json() {
 }
 
 echo
-print_blue "Checking customerio-reactnative pod :path consistency..."
+print_blue "Checking the Customer.io Podfile switches..."
 for podfile in "${PODFILES[@]}"; do
   if [ ! -f "$podfile" ]; then
     echo "::error::$podfile does not exist — did the prebuild step run?"
@@ -70,32 +69,21 @@ for podfile in "${PODFILES[@]}"; do
     continue
   fi
 
-  # Extract every distinct :path => value across customerio-reactnative pod
-  # lines (host app + NSE target). All such values must be identical for
-  # CocoaPods to accept the install. The plugin uses one resolved path per
-  # prebuild run, so a divergence here would mean either a bug in the
-  # snippet builder or autolinking emitting a path the plugin didn't match.
-  paths=$(grep -E "^\s*pod 'customerio-reactnative" "$podfile" \
-            | grep -E ":path *=> *'[^']*'" \
-            | sed -E "s/.*:path *=> *'([^']*)'.*/\1/" \
-            | sort -u || true)
-  count=$(echo -n "$paths" | grep -c '^' || true)
-
-  if [ "$count" -eq 0 ]; then
-    echo "::error::$podfile has no customerio-reactnative pod lines with a baked :path."
+  if ! grep -q "^# --- CustomerIO Module Switches START ---$" "$podfile"; then
+    echo "::error::$podfile has no Customer.io module switches block."
     failures=$((failures + 1))
     continue
   fi
 
-  if [ "$count" -gt 1 ]; then
-    echo "::error::$podfile has $count differing :path values for customerio-reactnative pods:"
-    echo "$paths" | sed 's/^/    /'
-    echo "         Every line must agree, otherwise CocoaPods rejects the install."
+  pod_lines=$(grep -E "^[[:space:]]*pod '(customerio-reactnative|CustomerIO|CioFirebaseWrapper)" "$podfile" || true)
+  if [ -n "$pod_lines" ]; then
+    echo "::error::$podfile still has Customer.io pod lines:"
+    echo "$pod_lines" | sed 's/^/    /'
     failures=$((failures + 1))
     continue
   fi
 
-  echo "  OK: $podfile (:path => '$paths')"
+  echo "  OK: $podfile"
 done
 
 echo
