@@ -40,9 +40,8 @@ import {
   withUseFrameworksDeprecationWarning,
 } from './withCioPodfile';
 import {
-  withCioFirebaseMessaging,
   withCioPushDisableGuard,
-  withoutCioFirebaseMessaging,
+  withReactNativeFirebaseWarning,
 } from './withXcodeProject';
 
 export function withCIOIos(
@@ -66,15 +65,19 @@ export function withCIOIos(
 
   config = withRNSDKVersionCheck(config);
 
-  // Location, geofence and Live Notifications reach iOS as Podfile switches that tell the
-  // customerio-reactnative podspec which Customer.io modules to link. Written on every prebuild,
-  // with whatever is off set to false, so the podspec never falls back to another source.
+  // The push provider, location, geofence and Live Notifications reach iOS as Podfile switches that
+  // tell the customerio-reactnative podspec which Customer.io modules to link. Written on every
+  // prebuild, with whatever is off set to false, so the podspec never falls back to another source.
+  const pushProvider = podfilePushProvider(platformConfig);
   config = withCioPodfile(config, {
     locationEnabled,
     geofenceEnabled,
     liveActivitiesEnabled: liveNotificationsEnabled,
-    pushProvider: podfilePushProvider(platformConfig),
+    pushProvider,
   });
+  if (pushProvider === 'fcm') {
+    config = withReactNativeFirebaseWarning(config);
+  }
 
   if (platformConfig) {
     validateIosOptions(platformConfig);
@@ -181,16 +184,6 @@ export function withCIOIos(
     );
   }
 
-  // The plugin adds FirebaseMessaging only for the fcm provider without useFirebaseFromApp. Any other
-  // configuration takes out a link an earlier prebuild added, so the app never links Firebase twice.
-  const pluginOwnsFirebase =
-    platformConfig?.pushNotification !== undefined &&
-    isFcmPushProvider(platformConfig) &&
-    platformConfig.pushNotification.useFirebaseFromApp !== true;
-  config = pluginOwnsFirebase
-    ? withCioFirebaseMessaging(config)
-    : withoutCioFirebaseMessaging(config);
-
   // Live Activities: set the host Info.plist flag and inject the widget extension target,
   // independent of push. Requires iOS 16.2+.
   // Not gated on `platformConfig`: an app can enable Live Notifications without declaring an `ios`
@@ -232,17 +225,21 @@ export function withCIOIos(
 }
 
 /**
- * The push module the app links, as 7.x's push subspecs chose it: `apn`, or `fcm-core` for FCM, whose
- * Firebase the app always brings (the plugin's own link in the app project, or the app's with
- * `useFirebaseFromApp`). None without push, so the app links no push module.
+ * The push module the app links, as 4.x chose its customerio-reactnative subspec: `apn`, `fcm` (the pod
+ * brings FirebaseMessaging), or `fcm-core` when the app brings its own Firebase (`useFirebaseFromApp`).
+ * None without push, so the app links no push module.
  */
 const podfilePushProvider = (
   platformConfig: CustomerIOPluginOptionsIOS | undefined
 ): CioPushProvider | undefined => {
-  if (!platformConfig?.pushNotification) {
+  const pushNotification = platformConfig?.pushNotification;
+  if (!pushNotification) {
     return undefined;
   }
-  return isFcmPushProvider(platformConfig) ? 'fcm-core' : 'apn';
+  if (!isFcmPushProvider(platformConfig)) {
+    return 'apn';
+  }
+  return pushNotification.useFirebaseFromApp === true ? 'fcm-core' : 'fcm';
 };
 
 /**  The basic purpose of this function is to centralize where we handle the deprecation

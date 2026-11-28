@@ -15,9 +15,12 @@ const geofence = plugin.geofence?.enabled === true;
 const location = plugin.location?.enabled === true || geofence;
 const liveActivities = isLiveNotificationsEnabled(plugin.liveNotifications, plugin.config);
 const push = plugin.ios?.pushNotification;
-// fcm-core for FCM: the app brings Firebase (the plugin's own link in the app project, or the app's with
-// useFirebaseFromApp), so the pod adds none.
-const provider = !push ? "nil" : push.provider === "fcm" ? "'fcm-core'" : "'apn'";
+// For FCM the pod adds FirebaseMessaging (`fcm`), unless the app brings its own (`fcm-core`).
+const provider = !push
+    ? "nil"
+    : push.provider !== "fcm"
+        ? "'apn'"
+        : push.useFirebaseFromApp === true ? "'fcm-core'" : "'fcm'";
 
 test("Plugin writes the module switches before the targets and adds no Customer.io pods to the Podfile", async () => {
     const content = await fs.readFile(podFilePath, "utf8");

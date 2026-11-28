@@ -28,27 +28,26 @@ options, apart from `ios.useFrameworks` (below).
   # --- CustomerIO Module Switches END ---
   ```
 
-  As with 4.x, the app links only the push module of the provider it uses: `apn`, or `fcm-core` for
-  FCM (the plugin adds Firebase to the app itself, or your app brings it with `useFirebaseFromApp`, so
-  the pod adds none). Without `ios.pushNotification` the provider is `nil` and no push module is linked.
+  As with 4.x, the app links only the push module of the provider it uses: `apn`; `fcm`, where
+  customerio-reactnative also adds FirebaseMessaging, as 4.x's `fcm` subspec did; or `fcm-core` with
+  `useFirebaseFromApp`, where your app brings Firebase. Without `ios.pushNotification` the provider is
+  `nil` and no push module is linked.
 
 - **The extensions link customerio-ios as a Swift package.** The Notification Service Extension
   (rich push) and the Live Activity widget get `https://github.com/customerio/customerio-ios.git` in
   the app's Xcode project, up to the next major version from the one customerio-reactnative builds
   against (its `cioNativeiOSSdkVersion`). The app's pod asks for that exact version, so the pod and the
   extensions resolve to one copy of customerio-ios, at the pod's version.
-- **FCM apps get Firebase from its Swift package.** Unless you set
-  `ios.pushNotification.useFirebaseFromApp`, the plugin adds FirebaseMessaging from
-  `https://github.com/firebase/firebase-ios-sdk.git` (8.7.0 up to, not including, 14.0.0, the range 4.x
-  allowed) to the app target, in place of the Firebase pods 4.x installed.
-- **If your app has its own Firebase, set `useFirebaseFromApp` before you upgrade.** That covers React
-  Native Firebase and any Firebase pods in your Podfile. On 4.x an app with Firebase pods could leave it
-  unset, because CocoaPods merged them with the ones Customer.io added; on 5.0 the app would link two
-  copies of Firebase and fail to build. With `useFirebaseFromApp`, the plugin adds no Firebase and the
-  Customer.io code finds your app's Firebase at runtime. If an earlier 5.x prebuild added the plugin's
-  Firebase, the next prebuild takes it out again. Your app's Firebase has to include FirebaseMessaging
-  (with React Native Firebase, `@react-native-firebase/messaging`): FCM push needs it, and without it the
-  iOS build stops with `no such module 'FirebaseMessaging'`.
+- **FCM apps get Firebase as before.** Unless you set `ios.pushNotification.useFirebaseFromApp`,
+  customerio-reactnative adds FirebaseMessaging (Firebase 12), as 4.x's `fcm` subspec did. Firebase pods
+  in your Podfile, including React Native Firebase with `$RNFirebaseDisableSPM`, merge with it as they
+  did on 4.x.
+- **With React Native Firebase in its Swift Package Manager mode, set `useFirebaseFromApp`, as on 4.x.**
+  Otherwise the app links two copies of Firebase and fails to build; prebuild warns when React Native
+  Firebase is installed and `useFirebaseFromApp` isn't set. With it, customerio-reactnative adds no
+  Firebase and the Customer.io code finds your app's Firebase at runtime. Your app's Firebase has to
+  include FirebaseMessaging (with React Native Firebase, `@react-native-firebase/messaging`): FCM push
+  needs it, and without it the iOS build stops with `no such module 'FirebaseMessaging'`.
 
   ```json
   ["customerio-expo-plugin", { "ios": { "pushNotification": { "provider": "fcm", "useFirebaseFromApp": true } } }]
@@ -115,8 +114,7 @@ during the build. Run it on your machine and commit the result.
    cd ios && pod install
    ```
 
-   CocoaPods removes the old Customer.io and Firebase pods and the pod setup it had added to the
-   extension targets.
+   CocoaPods removes the old Customer.io pods and the pod setup it had added to the extension targets.
 
 4. Check the result:
    - `ios/Podfile` has the module switches block and no `pod 'customerio-reactnative...'` or

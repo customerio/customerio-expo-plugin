@@ -76,7 +76,23 @@ function isExpoVersionLatest() {
   return process.env.EXPO_VERSION === 'latest';
 }
 
+/**
+ * Runs a config's iOS dangerous mods the way Expo does, with only the dangerous provider, so nothing
+ * reads or writes a native project.
+ */
+function runIosDangerousMods(config, projectRoot) {
+  const { BaseMods, evalModsAsync } = require('@expo/config-plugins');
+  const withProvider = BaseMods.withGeneratedBaseMods(config, {
+    platform: 'ios',
+    providers: {
+      dangerous: BaseMods.provider({ getFilePath: () => '', read: async () => ({}), write: async () => {} }),
+    },
+  });
+  return evalModsAsync(withProvider, { projectRoot, platforms: ['ios'], assertMissingModProviders: false });
+}
+
 module.exports = {
+  runIosDangerousMods,
   testAppPath,
   testAppName,
   getTestAppAndroidPackageName,

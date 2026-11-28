@@ -40,22 +40,6 @@ export const DEFAULT_LIVE_ACTIVITY_DEPLOYMENT_TARGET = '16.2';
 export const CUSTOMERIO_IOS_PACKAGE_URL =
   'https://github.com/customerio/customerio-ios.git';
 
-// Spelled exactly as React Native Firebase writes it (`sdkVersions.ios.firebaseSpmUrl`): it looks up
-// an existing app-project reference by this string, and two spellings of one repository would give
-// the workspace two packages with the same identity.
-export const FIREBASE_IOS_SDK_PACKAGE_URL =
-  'https://github.com/firebase/firebase-ios-sdk.git';
-
-// The range customerio-reactnative 7.x's `fcm` subspec allowed for FirebaseMessaging. A range rather
-// than a minimum on a current major, so the app's other Firebase users (React Native Firebase asks
-// for up to the next major from its default) still resolve to one version. Swift Package Manager
-// picks the newest version every requirement allows.
-export const FIREBASE_IOS_SDK_REQUIREMENT = {
-  kind: 'versionRange',
-  minimumVersion: '8.7.0',
-  maximumVersion: '14.0.0',
-} as const;
-
 export const CIO_APPDELEGATEHEADER_IMPORT_SNIPPET = `#import <UserNotifications/UserNotifications.h>`;
 export const CIO_APPDELEGATEHEADER_USER_NOTIFICATION_CENTER_SNIPPET =
   'UNUserNotificationCenterDelegate';
@@ -158,8 +142,8 @@ export const CIO_REGISTER_PUSHNOTIFICATION_SNIPPET = `
     }
   }`;
 
-// How the FCM push handler gets Firebase configured. When the plugin adds Firebase, the app target
-// links FirebaseCore and calls it directly.
+// How the FCM push handler gets Firebase configured. When customerio-reactnative adds Firebase (the
+// `fcm` provider), the app target links FirebaseCore and calls it directly.
 export const CIO_FIREBASE_CORE_IMPORT_SNIPPET = 'import FirebaseCore\n';
 export const CIO_CONFIGURE_FIREBASE_SNIPPET = `if (FirebaseApp.app() == nil) {
       FirebaseApp.configure()

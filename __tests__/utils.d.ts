@@ -8,3 +8,4 @@ export function isExpoVersion53OrHigher(): boolean;
 export function isExpoVersionAtLeast(targetVersion: string): boolean;
 export function isExpoVersionLatest(): boolean;
 export function getFixturePath(area: string, name: string): string;
+export function runIosDangerousMods(config: import('@expo/config-types').ExpoConfig, projectRoot: string): Promise<unknown>;

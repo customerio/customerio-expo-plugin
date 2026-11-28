@@ -34,10 +34,6 @@ import {
 } from '../../plugin/src/ios/withCioLiveActivityWidgetXcodeProject';
 import { notificationServiceLacksPushModule } from '../../plugin/src/ios/withCioPodfile';
 import { withCioNotificationsXcodeProject } from '../../plugin/src/ios/withNotificationsXcodeProject';
-import {
-  withCioFirebaseMessaging,
-  withoutCioFirebaseMessaging,
-} from '../../plugin/src/ios/withXcodeProject';
 import { logger } from '../../plugin/src/utils/logger';
 import { getFixturePath } from '../utils';
 
@@ -415,34 +411,6 @@ describe('Notification Service Extension Swift package', () => {
     await runWidgetMod();
 
     expect(objectsOf('XCRemoteSwiftPackageReference')).toHaveLength(1);
-  });
-});
-
-describe('App target Firebase', () => {
-  const firebaseLinks = () =>
-    swiftPackageLinks('ExpoTestbed').filter((link: string) => link.startsWith('Firebase'));
-
-  it('links FirebaseMessaging when the plugin owns Firebase, and takes it out when it stops', async () => {
-    setUpProject('vanilla.pbxproj');
-
-    await (withCioFirebaseMessaging(config) as unknown as Promise<unknown>);
-    expect(firebaseLinks()).toEqual(['FirebaseMessaging @ 8.7.0..<14.0.0']);
-    expect(logger.warn).not.toHaveBeenCalled();
-
-    await (withoutCioFirebaseMessaging(config) as unknown as Promise<unknown>);
-    expect(firebaseLinks()).toEqual([]);
-    expect(objectsOf('XCRemoteSwiftPackageReference')).toHaveLength(0);
-  });
-
-  it('says to set useFirebaseFromApp when React Native Firebase is installed', async () => {
-    setUpProject('vanilla.pbxproj');
-    const rnfb = path.join(mockProjectRoot, 'node_modules', '@react-native-firebase', 'app');
-    fs.mkdirSync(rnfb, { recursive: true });
-    fs.writeFileSync(path.join(rnfb, 'package.json'), '{"name":"@react-native-firebase/app"}');
-
-    await (withCioFirebaseMessaging(config) as unknown as Promise<unknown>);
-
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('useFirebaseFromApp to true'));
   });
 });
 

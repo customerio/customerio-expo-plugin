@@ -547,13 +547,12 @@ export type CustomerIOPluginPushNotificationOptions = {
   useRichPush?: boolean;
   /**
    * iOS, `fcm` provider only. Set to `true` when your app already gets Firebase from somewhere
-   * else: React Native Firebase, or Firebase pods in your Podfile. The plugin then adds no Firebase
-   * of its own, and the Customer.io code finds your app's Firebase at runtime. Two copies of
-   * Firebase fail the iOS build.
+   * else, such as React Native Firebase in its Swift Package Manager mode. customerio-reactnative
+   * then links only Customer.io's FCM module (`fcm-core`), which uses your app's FirebaseMessaging
+   * instead of adding its own copy, and the Customer.io code finds your app's Firebase at runtime.
+   * Two copies of Firebase fail the iOS build.
    *
-   * Leave it unset and the plugin adds FirebaseMessaging to the app target as a Swift package
-   * (firebase-ios-sdk, 8.7.0 up to but not including 14.0.0). Setting it later takes that link out
-   * again on the next prebuild.
+   * Leave it unset and customerio-reactnative adds FirebaseMessaging itself (`fcm`), as 4.x did.
    */
   useFirebaseFromApp?: boolean;
   autoFetchDeviceToken?: boolean;

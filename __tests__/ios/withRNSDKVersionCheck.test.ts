@@ -1,9 +1,9 @@
 import type { ExpoConfig } from '@expo/config-types';
-import { BaseMods, evalModsAsync } from '@expo/config-plugins';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { withRNSDKVersionCheck } from '../../plugin/src/ios/withRNSDKVersionCheck';
+import { runIosDangerousMods } from '../utils';
 
 const tempRoots: string[] = [];
 afterAll(() => tempRoots.forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
@@ -17,26 +17,18 @@ const projectWithSDK = (version: string): string => {
   return root;
 };
 
-// Runs the iOS dangerous mods the way Expo does, with only the dangerous provider, so nothing else reads or
-// writes the project.
-const runIosDangerousMods = (projectRoot: string) => {
-  const config = withRNSDKVersionCheck({ name: 'Test', slug: 'test' } as ExpoConfig);
-  const withProvider = BaseMods.withGeneratedBaseMods(config, {
-    platform: 'ios',
-    providers: { dangerous: BaseMods.provider({ getFilePath: () => '', read: async () => ({}), write: async () => {} }) },
-  });
-  return evalModsAsync(withProvider, { projectRoot, platforms: ['ios'], assertMissingModProviders: false });
-};
+const runCheck = (projectRoot: string) =>
+  runIosDangerousMods(withRNSDKVersionCheck({ name: 'Test', slug: 'test' } as ExpoConfig), projectRoot);
 
 describe('customerio-reactnative version check', () => {
   // Dangerous mods run before the Xcode project and Podfile mods, which write files.
   it('stops an iOS prebuild in the dangerous mods when customerio-reactnative is older than 8.0.0', async () => {
-    await expect(runIosDangerousMods(projectWithSDK('7.4.0'))).rejects.toThrow(
+    await expect(runCheck(projectWithSDK('7.4.0'))).rejects.toThrow(
       'needs customerio-reactnative 8.0.0 or later, but 7.4.0 is installed'
     );
   });
 
   it('lets customerio-reactnative 8 through', async () => {
-    await expect(runIosDangerousMods(projectWithSDK('8.0.0'))).resolves.toBeDefined();
+    await expect(runCheck(projectWithSDK('8.0.0'))).resolves.toBeDefined();
   });
 });

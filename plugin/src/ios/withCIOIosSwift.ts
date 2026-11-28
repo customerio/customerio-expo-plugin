@@ -107,8 +107,9 @@ const copyAndConfigureAppDelegateHandler = (
 };
 
 /**
- * Pure string transform for the FCM push handler's Firebase setup: a direct FirebaseCore call when the
- * plugin adds Firebase, a runtime lookup when the app brings its own (`useFirebaseFromApp`). The APN
+ * Pure string transform for the FCM push handler's Firebase setup: a direct FirebaseCore call when
+ * customerio-reactnative adds Firebase (`fcm`), a runtime lookup when the app brings its own
+ * (`useFirebaseFromApp`). The APN
  * handler has neither placeholder. Exported for tests.
  */
 export function applyFirebaseOwnershipToPushHandler(

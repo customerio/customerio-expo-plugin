@@ -11,7 +11,6 @@ const appJson = require(path.join(testProjectPath, "app.json"));
 const plugin = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === "customerio-expo-plugin")[1];
 const push = plugin.ios?.pushNotification;
 const provider = push?.provider;
-const ownsFirebase = provider === "fcm" && push.useFirebaseFromApp !== true;
 // Which extensions exist follows the app's own plugin config: test-app has both, while the compatibility
 // workflows' default config has rich push and no Live Notifications.
 const richPush = push?.useRichPush === true;
@@ -70,8 +69,7 @@ test("the extensions link the Customer.io products they import, once each", () =
     );
 });
 
-test("the app target links FirebaseMessaging only when the plugin owns Firebase", () => {
-    expect(linkedProducts(testAppName())).toEqual(
-        ownsFirebase ? ["FirebaseMessaging @ https://github.com/firebase/firebase-ios-sdk.git"] : []
-    );
+// customerio-reactnative's pod brings the Customer.io SDK, and FirebaseMessaging for `fcm`.
+test("the plugin links no Swift package into the app target", () => {
+    expect(linkedProducts(testAppName())).toEqual([]);
 });
