@@ -3,7 +3,7 @@
 exports[`Expo 53 FCM CioSdkAppDelegateHandler tests Plugin creates expected CioSdkAppDelegateHandler.swift 1`] = `
 "import Foundation
 import CioMessagingPushFCM
-// Live Activities pods are only present when the feature is enabled in the plugin config.
+// Live Activities modules are only linked when the feature is enabled in the plugin config.
 #if canImport(CioLiveActivities)
 import CioDataPipelines
 import CioLiveActivities
