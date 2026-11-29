@@ -33,6 +33,9 @@ jest.mock('../../plugin/src/ios/withXcodeProject', () => ({
   withCioPushDisableGuard: (config: ExpoConfig) =>
     mockWithCioPushDisableGuard(config),
 }));
+jest.mock('../../plugin/src/ios/withCocoaPodsBuildCheck', () => ({
+  withCocoaPodsBuildCheck: (config: ExpoConfig) => config,
+}));
 jest.mock('../../plugin/src/ios/withRNSDKVersionCheck', () => ({
   withRNSDKVersionCheck: (config: ExpoConfig) => config,
 }));

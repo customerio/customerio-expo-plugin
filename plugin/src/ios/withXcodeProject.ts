@@ -56,10 +56,10 @@ export const withCioPushDisableGuard: ConfigPlugin = (config) => {
 };
 
 /**
- * The fcm provider without `useFirebaseFromApp` has customerio-reactnative add FirebaseMessaging as a pod.
- * React Native Firebase on CocoaPods shares those pods, but in its Swift Package Manager mode the app gets
- * two copies of Firebase and fails to build. Which mode it uses isn't known at prebuild, so this says when
- * each applies, once per prebuild.
+ * The fcm provider without `useFirebaseFromApp` has customerio-reactnative add the FirebaseMessaging pod.
+ * React Native Firebase on CocoaPods shares it, but its default Swift Package Manager mode gives the app a
+ * second copy of Firebase, which fails the build. Which mode it uses isn't known at prebuild, so this says
+ * what each needs, once per prebuild.
  */
 export const withReactNativeFirebaseWarning: ConfigPlugin = (config) => {
   return withDangerousMod(config, [
@@ -67,10 +67,11 @@ export const withReactNativeFirebaseWarning: ConfigPlugin = (config) => {
     (modConfig) => {
       if (hasReactNativeFirebase(modConfig.modRequest.projectRoot)) {
         logger.warn(
-          'React Native Firebase is installed. In its Swift Package Manager mode (the default from 26.1, the ' +
-            'only mode from 27), set ios.pushNotification.useFirebaseFromApp to true and add ' +
-            '@react-native-firebase/messaging: otherwise customerio-reactnative adds a second copy of Firebase ' +
-            'and the iOS build fails. With React Native Firebase on CocoaPods ($RNFirebaseDisableSPM), leave it unset.'
+          'React Native Firebase is installed. In its default Swift Package Manager mode (the only mode from ' +
+            '27), set ios.pushNotification.useFirebaseFromApp to true, add @react-native-firebase/messaging, ' +
+            'and use dynamic frameworks (expo-build-properties ios.useFrameworks): otherwise ' +
+            'customerio-reactnative adds a second copy of Firebase and the iOS build fails. With React Native ' +
+            'Firebase on CocoaPods ($RNFirebaseDisableSPM), leave useFirebaseFromApp unset.'
         );
       }
       return modConfig;

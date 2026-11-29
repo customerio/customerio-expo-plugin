@@ -35,6 +35,7 @@ import { withGoogleServicesJsonFile } from './withGoogleServicesJsonFile';
 import { withLiveActivityInfoPlist } from './withLiveActivityInfoPlist';
 import { withCioNotificationsXcodeProject } from './withNotificationsXcodeProject';
 import { withRNSDKVersionCheck } from './withRNSDKVersionCheck';
+import { withCocoaPodsBuildCheck } from './withCocoaPodsBuildCheck';
 import {
   withCioPodfile,
   withUseFrameworksDeprecationWarning,
@@ -63,6 +64,7 @@ export function withCIOIos(
     sdkConfig
   );
 
+  config = withCocoaPodsBuildCheck(config);
   config = withRNSDKVersionCheck(config);
 
   // The push provider, location, geofence and Live Notifications reach iOS as Podfile switches that

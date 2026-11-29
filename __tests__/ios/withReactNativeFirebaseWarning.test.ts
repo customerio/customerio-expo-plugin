@@ -35,7 +35,9 @@ describe('React Native Firebase with the fcm provider', () => {
 
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringMatching(/useFirebaseFromApp to true and add @react-native-firebase\/messaging.*CocoaPods.*leave it unset/)
+      expect.stringMatching(
+        /useFirebaseFromApp to true, add @react-native-firebase\/messaging, and use dynamic frameworks.*CocoaPods.*leave useFirebaseFromApp unset/
+      )
     );
   });
 
