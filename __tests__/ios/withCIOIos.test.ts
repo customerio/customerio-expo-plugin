@@ -33,11 +33,13 @@ jest.mock('../../plugin/src/ios/withXcodeProject', () => ({
   withCioPushDisableGuard: (config: ExpoConfig) =>
     mockWithCioPushDisableGuard(config),
 }));
+const mockWithCocoaPodsBuildCheck = jest.fn((config: ExpoConfig) => config);
+const mockWithRNSDKVersionCheck = jest.fn((config: ExpoConfig) => config);
 jest.mock('../../plugin/src/ios/withCocoaPodsBuildCheck', () => ({
-  withCocoaPodsBuildCheck: (config: ExpoConfig) => config,
+  withCocoaPodsBuildCheck: (config: ExpoConfig) => mockWithCocoaPodsBuildCheck(config),
 }));
 jest.mock('../../plugin/src/ios/withRNSDKVersionCheck', () => ({
-  withRNSDKVersionCheck: (config: ExpoConfig) => config,
+  withRNSDKVersionCheck: (config: ExpoConfig) => mockWithRNSDKVersionCheck(config),
 }));
 jest.mock('../../plugin/src/ios/withCioPodfile', () => ({
   withCioPodfile: (config: ExpoConfig, switches?: object) =>
@@ -96,6 +98,17 @@ describe('withCIOIos', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (isExpoVersion58OrHigher as jest.Mock).mockReturnValue(false);
+  });
+
+  // Both stop a prebuild the build can't use, whatever Customer.io features the app turns on.
+  it.each([
+    ['without push', undefined],
+    ['with push', { iosPath: '/test/ios', pushNotification: { provider: 'fcm' as const } }],
+  ])('checks the CocoaPods build and the customerio-reactnative version %s', (_case, props) => {
+    withCIOIos(mockConfig, undefined, props);
+
+    expect(mockWithCocoaPodsBuildCheck).toHaveBeenCalledTimes(1);
+    expect(mockWithRNSDKVersionCheck).toHaveBeenCalledTimes(1);
   });
 
   describe('scene lifecycle', () => {

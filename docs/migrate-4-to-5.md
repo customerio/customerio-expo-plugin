@@ -45,7 +45,7 @@ options, apart from `ios.useFrameworks` (below).
   (`static` or `dynamic`) in `expo-build-properties`: without it `pod install` stops with `The following
   Swift pods cannot yet be integrated as static libraries`.
 - **Set `useFirebaseFromApp` when your app's FirebaseMessaging comes from Swift packages**, as with React
-  Native Firebase in its default Swift Package Manager mode. Otherwise the app links two copies of
+  Native Firebase in its default Swift Package Manager mode (the default from 26.1). Otherwise the app links two copies of
   Firebase and fails to build; prebuild warns when React Native Firebase is installed. React Native
   Firebase in that mode also needs `ios.useFrameworks: "dynamic"` in `expo-build-properties`: with
   `static`, `pod install` stops. With `useFirebaseFromApp`, customerio-reactnative adds no Firebase and the
@@ -110,7 +110,8 @@ during the build. Run it on your machine and commit the result.
 
    If your project's Podfile had your own pods inside a Customer.io block (between
    `# --- CustomerIO ... START ---` and `END` lines), prebuild removes the Customer.io lines and keeps
-   your pods, with the target they were in.
+   your pods, with the target they were in. That block keeps its `use_frameworks!` line, and the plugin
+   no longer updates it: keep it matching the app's `ios.useFrameworks` in `expo-build-properties`.
 
 3. Install pods:
 
@@ -149,6 +150,8 @@ that don't overlap.
 - **`supports Expo's CocoaPods iOS build`**: the app config turns on Expo's Swift Package Manager preview
   (`experiments.swiftPackageManager`). The plugin passes your push provider and modules to
   customerio-reactnative through the Podfile, which only the CocoaPods build reads. Turn the preview off
-  and run `npx expo prebuild --clean --platform ios`.
+  and run prebuild again, in place if you commit `ios/` (step 2 above). Only a project an earlier prebuild
+  already converted to Swift Package Manager needs `npx expo prebuild --clean --platform ios`, which
+  Expo asks for itself.
 - **`Found # --- CustomerIO ... START --- without ... END`**: a Customer.io block in `ios/Podfile` was
   edited by hand. Delete what's left of it and run prebuild again.

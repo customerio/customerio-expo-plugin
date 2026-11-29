@@ -67,8 +67,8 @@ export const withReactNativeFirebaseWarning: ConfigPlugin = (config) => {
     (modConfig) => {
       if (hasReactNativeFirebase(modConfig.modRequest.projectRoot)) {
         logger.warn(
-          'React Native Firebase is installed. In its default Swift Package Manager mode (the only mode from ' +
-            '27), set ios.pushNotification.useFirebaseFromApp to true, add @react-native-firebase/messaging, ' +
+          'React Native Firebase is installed. In its Swift Package Manager mode (the default from 26.1, the ' +
+            'only mode from 27), set ios.pushNotification.useFirebaseFromApp to true, add @react-native-firebase/messaging, ' +
             'and use dynamic frameworks (expo-build-properties ios.useFrameworks): otherwise ' +
             'customerio-reactnative adds a second copy of Firebase and the iOS build fails. With React Native ' +
             'Firebase on CocoaPods ($RNFirebaseDisableSPM), leave useFirebaseFromApp unset.'

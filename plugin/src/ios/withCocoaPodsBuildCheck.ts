@@ -19,13 +19,13 @@ export const withCocoaPodsBuildCheck: ConfigPlugin = (config) => {
   ]);
 };
 
-export function assertCocoaPodsBuild(config: Pick<ExpoConfig, 'experiments'>): void {
+function assertCocoaPodsBuild(config: Pick<ExpoConfig, 'experiments'>): void {
   // Expo reads the preview from `experiments.swiftPackageManager`, which isn't in ExpoConfig's types yet.
   const experiments = config.experiments as { swiftPackageManager?: unknown } | undefined;
   if (experiments?.swiftPackageManager === true) {
     throw new Error(
       "customerio-expo-plugin supports Expo's CocoaPods iOS build, and experiments.swiftPackageManager is on " +
-        'in the app config. Turn it off, then run `npx expo prebuild --clean --platform ios`.'
+        'in the app config. Turn it off and run prebuild again.'
     );
   }
 }
