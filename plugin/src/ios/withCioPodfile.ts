@@ -12,8 +12,8 @@ import { logger } from '../utils/logger';
 
 /**
  * Writes the Customer.io module switches into the Podfile and removes the pod blocks earlier plugin
- * versions wrote. Runs on every iOS prebuild, whatever is enabled: without the switches the
- * customerio-reactnative podspec reads android/gradle.properties instead.
+ * versions wrote. Runs on every iOS prebuild, whatever is enabled, so the Podfile states the app's
+ * choices explicitly.
  */
 export const withCioPodfile: ConfigPlugin<CioModuleSwitches> = (config, switches) => {
   return withPodfile(config, (podfileConfig) => {

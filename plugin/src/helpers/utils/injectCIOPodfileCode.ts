@@ -2,8 +2,8 @@ import { logger } from '../../utils/logger';
 
 /**
  * The Customer.io iOS modules the app links. customerio-reactnative's podspec reads them from Podfile
- * globals; with none set it falls back to the app's android/gradle.properties, which an iOS-only
- * prebuild doesn't have and which has no Live Activities key. So the plugin always writes all four.
+ * globals, where an unset switch means off. The plugin writes all four anyway, so the Podfile states
+ * the app's choices explicitly.
  */
 export type CioModuleSwitches = {
   locationEnabled: boolean;

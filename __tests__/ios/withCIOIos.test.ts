@@ -177,8 +177,8 @@ describe('withCIOIos', () => {
   });
 
   describe('Podfile module switches', () => {
-    // The customerio-reactnative podspec falls back to android/gradle.properties when no switch is
-    // set, so every iOS prebuild writes all three, off included.
+    // Every iOS prebuild writes all the switches, off included, so the Podfile states the app's
+    // choices explicitly.
     it('writes the switches, all off, when nothing is configured', () => {
       withCIOIos(mockConfig, undefined, undefined, undefined);
 

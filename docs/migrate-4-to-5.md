@@ -9,7 +9,7 @@ options, apart from `ios.useFrameworks` (below).
 
 - **Needs customerio-reactnative 8.** CocoaPods' central repository (trunk) stops accepting
   new versions on December 2, 2026, so new customerio-ios versions can't be published there.
-  customerio-reactnative 7.4.0 with plugin 4.6.0 ships customerio-ios 5.3.1, the last version on trunk.
+  customerio-reactnative 7.4.0 with plugin 4.6.0 ships customerio-ios 5.3.1.
   Prebuild stops with a message if an older customerio-reactnative is installed. As before, each plugin
   release works with one exact customerio-reactnative version, its peer dependency: plugin 5.0.0 with
   customerio-reactnative 8.0.0.

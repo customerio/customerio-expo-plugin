@@ -69,7 +69,7 @@ export function withCIOIos(
 
   // The push provider, location, geofence and Live Notifications reach iOS as Podfile switches that
   // tell the customerio-reactnative podspec which Customer.io modules to link. Written on every
-  // prebuild, with whatever is off set to false, so the podspec never falls back to another source.
+  // prebuild, with whatever is off set to false, so the Podfile states the app's choices explicitly.
   const pushProvider = podfilePushProvider(platformConfig);
   config = withCioPodfile(config, {
     locationEnabled,

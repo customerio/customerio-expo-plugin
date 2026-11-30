@@ -110,8 +110,8 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
     }
   );
 
-  // Setting any of the globals turns off the podspec's gradle.properties fallback, so all four are
-  // always written; nil is no push provider.
+  // All four are always written, so the Podfile states the app's choices explicitly; nil is no push
+  // provider.
   it('writes the push provider as nil without push, replacing one an earlier prebuild wrote', () => {
     const withPush = applyCioPodfileChanges(expoPodfile, {
       ...OFF,
