@@ -214,6 +214,24 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
     );
   });
 
+  // Only the exact pod names earlier plugin versions wrote are Customer.io's to remove.
+  it.each([
+    ["pod 'CustomerIO-NotificationMetrics'"],
+    ["pod 'Adapters', :path => '../CustomerIOAdapters'"],
+  ])('keeps an app pod named like a Customer.io one, or with a Customer.io path: %s', (line) => {
+    const withAppPod = podfileFrom4x.replace(
+      "  pod 'customerio-reactnative-richpush/fcm'",
+      `  ${line}\n  pod 'customerio-reactnative-richpush/fcm'`
+    );
+
+    const next = applyCioPodfileChanges(withAppPod, OFF);
+
+    expect(next).toContain(
+      `target 'NotificationService' do\n  use_frameworks! :linkage => :static\n  ${line}\nend\n`
+    );
+    expect(next).not.toContain('richpush');
+  });
+
   it.each([
     ["pod('Sentry', '~> 9.0')", "pod('Sentry', '~> 9.0')"],
     ['# Sentry for crash reports', '# Sentry for crash reports'],

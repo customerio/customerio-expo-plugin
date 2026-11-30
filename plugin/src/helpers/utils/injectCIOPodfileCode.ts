@@ -21,7 +21,7 @@ export type CioModuleSwitches = {
 export type CioPushProvider = 'apn' | 'fcm' | 'fcm-core';
 
 // The Podfile global the customerio-reactnative podspec reads to pick the push module.
-export const PUSH_PROVIDER_GLOBAL = '$customerio_push_provider';
+const PUSH_PROVIDER_GLOBAL = '$customerio_push_provider';
 
 const SWITCHES_BLOCK_START = '# --- CustomerIO Module Switches START ---';
 const SWITCHES_BLOCK_END = '# --- CustomerIO Module Switches END ---';
@@ -40,8 +40,8 @@ const LEGACY_BLOCKS: ReadonlyArray<readonly [start: string, end: string]> = [
   ['# --- CustomerIO Live Activity START ---', '# --- CustomerIO Live Activity END ---'],
 ];
 
-/** The managed block of Podfile globals. Exported for tests. */
-export function buildModuleSwitchesBlock(switches: CioModuleSwitches): string {
+/** The managed block of Podfile globals. */
+function buildModuleSwitchesBlock(switches: CioModuleSwitches): string {
   return [
     SWITCHES_BLOCK_START,
     '# Read by the customerio-reactnative podspec to choose the Customer.io iOS modules it links.',
@@ -107,9 +107,19 @@ function upsertModuleSwitches(contents: string, block: string): string {
   return `${block}\n\n${contents}`;
 }
 
-// The pods 4.x put in its blocks, as the first line of a `pod` declaration.
-const CUSTOMER_IO_POD_NAME = /(customerio-reactnative|CustomerIO|CioFirebaseWrapper)/;
-const CUSTOMER_IO_POD_START = new RegExp(`^\\s*pod[\\s(]+['"]${CUSTOMER_IO_POD_NAME.source}`);
+// Every pod name an earlier plugin version wrote in its blocks, exactly. A pod an app added with a similar
+// name, or with a path that names Customer.io, is the app's.
+const GENERATED_POD_NAME =
+  /^(customerio-reactnative(\/(apn|fcm|fcm-core))?|customerio-reactnative-richpush\/(apn|fcm)|CustomerIOLiveActivities(Templates|Attributes))$/;
+// The quoted pod name a `pod` declaration starts with.
+const POD_DECLARATION = /^\s*pod[\s(]+(['"])([^'"]+)\1/;
+const declaresGeneratedPod = (line: string) => {
+  const declaration = POD_DECLARATION.exec(line);
+  return declaration !== null && GENERATED_POD_NAME.test(declaration[2]);
+};
+// The quoted strings in a line of code.
+const quotedStrings = (line: string) =>
+  [...line.matchAll(/'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"/g)].map((match) => match[1] ?? match[2]);
 // The rest of what 4.x wrote: an extension's `target ... do`, its `use_frameworks!` line and `end`.
 const GENERATED_LINE = /^\s*(target\s+['"][^'"]+['"]\s+do|use_frameworks!.*|end)\s*$/;
 
@@ -143,7 +153,7 @@ const openBrackets = (line: string) => {
 function withoutCustomerIOPods(lines: string[]): string[] {
   const kept: string[] = [];
   for (let i = 0; i < lines.length; i++) {
-    if (!CUSTOMER_IO_POD_START.test(lines[i])) {
+    if (!declaresGeneratedPod(lines[i])) {
       kept.push(lines[i]);
       continue;
     }
@@ -184,8 +194,9 @@ function removeManagedBlock(contents: string, startMarker: string, endMarker: st
   const kept = withoutCustomerIOPods(
     contents.slice(start + startMarker.length, endMarkerStart).split('\n')
   ).filter((line) => line.trim() !== '');
-  // Anything still naming a Customer.io pod was edited into a shape this can't take apart safely.
-  const leftover = kept.find((line) => CUSTOMER_IO_POD_NAME.test(code(line)));
+  // A generated pod name still in the code, as in `richpush = '<name>'` then `pod richpush`, was edited into
+  // a shape this can't take apart safely.
+  const leftover = kept.find((line) => quotedStrings(code(line)).some((value) => GENERATED_POD_NAME.test(value)));
   if (leftover !== undefined) {
     throw new Error(
       `ios/Podfile: the block marked ${startMarker} was edited, and Customer.io can't remove its ` +
