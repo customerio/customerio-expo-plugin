@@ -40,8 +40,8 @@ options, apart from `ios.useFrameworks` (below).
   extensions resolve to one copy of customerio-ios, at the pod's version.
 - **FCM apps get Firebase as before.** Unless you set `ios.pushNotification.useFirebaseFromApp`,
   customerio-reactnative adds the FirebaseMessaging pod (Firebase 12), as 4.x's `fcm` subspec did. Firebase
-  pods your app has itself, including React Native Firebase on CocoaPods (`$RNFirebaseDisableSPM`), share
-  it, so leave `useFirebaseFromApp` unset for them. As in 4.x, Firebase's pods need `ios.useFrameworks`
+  pods your app has itself, including React Native Firebase on CocoaPods (its `ios.disableSPM` option,
+  below), share it, so leave `useFirebaseFromApp` unset for them. As in 4.x, Firebase's pods need `ios.useFrameworks`
   (`static` or `dynamic`) in `expo-build-properties`: without it `pod install` stops with `The following
   Swift pods cannot yet be integrated as static libraries`.
 - **Set `useFirebaseFromApp` when your app's FirebaseMessaging comes from Swift packages**, as with React
@@ -58,11 +58,18 @@ options, apart from `ios.useFrameworks` (below).
   ```
 
   React Native Firebase in its Swift Package Manager mode needs 26.3.3 or later; 27.x, which brings
-  Firebase 13, only has that mode. Earlier 26.x versions copy Firebase's frameworks into the app only from
-  the second `pod install`, so a fresh build, which is what EAS does, fails at launch with
+  Firebase 13, only has that mode. From 26.1 to 26.3.2, that mode copies Firebase's frameworks into the app
+  only from the second `pod install`, so a fresh build, which is what EAS does, fails at launch with
   `Library not loaded: @rpath/Firebase.framework/Firebase`, with or without Customer.io. Update React
-  Native Firebase, or on 26.x switch it to pods with `$RNFirebaseDisableSPM = true` at the top of the
-  Podfile.
+  Native Firebase. On 26.2 to 26.3.2 you can instead switch it to CocoaPods with its own config plugin
+  option, which writes `$RNFirebaseDisableSPM = true` into the Podfile on every prebuild (a line added to
+  the Podfile by hand is gone after a clean prebuild, as on EAS):
+
+  ```json
+  ["@react-native-firebase/app", { "ios": { "disableSPM": true } }]
+  ```
+
+  26.1 has no such option, so update it.
 
 - **`ios.useFrameworks` in the plugin options no longer does anything.** It only set the linkage of
   the extension targets' pods, and there are none now. Remove it; prebuild warns while it's set. Keep
@@ -136,7 +143,12 @@ during the build. Run it on your machine and commit the result.
 
 ### Every later customerio-reactnative update
 
-When customerio-reactnative moves to another customerio-ios version of the same major, running
+Each plugin release works with one exact customerio-reactnative version, so update the two together:
+install the new customerio-expo-plugin with the customerio-reactnative version it names as its peer
+dependency. A newer customerio-reactnative on its own stops npm with `ERESOLVE` until a plugin release
+names it.
+
+When the new customerio-reactnative moves to another customerio-ios version of the same major, running
 `pod install` is enough: the extensions accept any version up to the next major, and resolve to the
 one the app's pod asks for. Build once, then commit the updated Podfile.lock and `Package.resolved`.
 

@@ -71,7 +71,7 @@ export const withReactNativeFirebaseWarning: ConfigPlugin = (config) => {
             'only mode from 27), set ios.pushNotification.useFirebaseFromApp to true, add ' +
             '@react-native-firebase/messaging, and use dynamic frameworks (expo-build-properties ios.useFrameworks): ' +
             'otherwise customerio-reactnative adds a second copy of Firebase and the iOS build fails. With React ' +
-            'Native Firebase on CocoaPods ($RNFirebaseDisableSPM), leave useFirebaseFromApp unset.'
+            'Native Firebase on CocoaPods (its ios.disableSPM option), leave useFirebaseFromApp unset.'
         );
       }
       return modConfig;
