@@ -45,8 +45,8 @@ options, apart from `ios.useFrameworks` (below).
   (`static` or `dynamic`) in `expo-build-properties`: without it `pod install` stops with `The following
   Swift pods cannot yet be integrated as static libraries`.
 - **Set `useFirebaseFromApp` when your app's FirebaseMessaging comes from Swift packages**, as with React
-  Native Firebase in its default Swift Package Manager mode (the default from 26.1). Otherwise the app links two copies of
-  Firebase and fails to build; prebuild warns when React Native Firebase is installed. React Native
+  Native Firebase in its Swift Package Manager mode, the default from 26.1. Otherwise the app links two
+  copies of Firebase and fails to build; prebuild warns when React Native Firebase is installed. React Native
   Firebase in that mode also needs `ios.useFrameworks: "dynamic"` in `expo-build-properties`: with
   `static`, `pod install` stops. With `useFirebaseFromApp`, customerio-reactnative adds no Firebase and the
   Customer.io code finds your app's Firebase at runtime, so your app has to supply FirebaseMessaging
