@@ -167,3 +167,12 @@ that don't overlap.
   Expo asks for itself.
 - **`Found # --- CustomerIO ... START --- without ... END`**: a Customer.io block in `ios/Podfile` was
   edited by hand. Delete what's left of it and run prebuild again.
+- **`Signing for "Customer.io_CioMessagingPush" requires a development team`** (or another
+  `Customer.io_` name) when archiving: your build passes one signing identity to every target, as
+  fastlane's `gym` with `codesigning_identity` does, or `xcodebuild CODE_SIGN_IDENTITY=...`. The
+  `Customer.io_` targets are the resource bundles of the customerio-ios Swift package, which hold its
+  privacy manifests. Xcode signs Swift package targets automatically, so with that identity and no
+  team they fail. In 4.x they came from pods, whose resource bundles CocoaPods leaves unsigned. Add
+  `CODE_SIGN_STYLE=Manual` to that command (with gym, `xcargs: "CODE_SIGN_STYLE=Manual"`), or set the
+  identity per target in the Xcode project instead of for the whole build. EAS Build's default signing
+  and Xcode's automatic signing set it per target, so they don't hit this.
