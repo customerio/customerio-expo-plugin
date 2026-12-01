@@ -3,7 +3,7 @@ import type { ExpoConfig } from '@expo/config-types';
 import { withCIOAndroid } from './android/withCIOAndroid';
 import { assertNotSecretCdpApiKey } from './helpers/utils/cdpApiKey';
 import { resolveSdkConfigForLiveNotifications } from './helpers/utils/liveNotificationsEnabled';
-import { isExpoVersion53OrHigher } from './ios/utils';
+import { isExpoVersionBelowMinimum, MIN_EXPO_SDK_MAJOR } from './ios/utils';
 import { withCIOIos } from './ios/withCIOIos';
 import type {
   CustomerIOPluginOptions,
@@ -25,32 +25,15 @@ function withCustomerIOPlugin(
   assertNotSecretCdpApiKey(props.config?.cdpApiKey, 'config.cdpApiKey');
   assertNotSecretCdpApiKey(props.ios?.pushNotification?.env?.cdpApiKey, 'ios.pushNotification.env.cdpApiKey');
 
-  // Check if config is being used with unsupported Expo version
-  if (props.config && !isExpoVersion53OrHigher(config)) {
+  // On older SDKs an iOS app can build with the Customer.io SDK doing nothing: customerio-reactnative
+  // registers its iOS modules through codegen's `modulesProvider`, which React Native reads from 0.79
+  // (Expo SDK 53). Checked while Expo resolves the app config, so prebuild stops before it writes any
+  // native files. It isn't a peer dependency on `expo` because npm rejects canary and preview versions
+  // against any peer range.
+  if (isExpoVersionBelowMinimum(config)) {
     throw new Error(
-      'CustomerIO auto initialization (config property) requires Expo SDK 53 or higher. ' +
-      'Please upgrade to Expo SDK 53+ or use manual initialization instead. ' +
-      'See documentation for manual setup instructions.'
-    );
-  }
-
-  // Geofence relies on the Swift AppDelegate background-delivery bootstrap, which the
-  // plugin only injects on Swift projects (Expo SDK 53+).
-  if (props.geofence?.enabled && !isExpoVersion53OrHigher(config)) {
-    throw new Error(
-      'CustomerIO geofence requires Expo SDK 53 or higher. ' +
-      'Please upgrade to Expo SDK 53+ to enable geofence.'
-    );
-  }
-
-  // Live Notifications needs the Swift AppDelegate to route a tapped activity's URL through the SDK
-  // (see `withCIOIosSwift`), which the plugin only injects on Swift projects. Without that guard a
-  // pre-53 project would still get the widget target, the Info.plist key and the Podfile switch,
-  // then silently lose tap attribution and deep links.
-  if (props.liveNotifications?.enabled && !isExpoVersion53OrHigher(config)) {
-    throw new Error(
-      'CustomerIO Live Notifications requires Expo SDK 53 or higher. ' +
-      'Please upgrade to Expo SDK 53+ to enable Live Notifications.'
+      `customerio-expo-plugin needs Expo SDK ${MIN_EXPO_SDK_MAJOR} or later, but this app uses Expo SDK ` +
+        `${config.sdkVersion}. Upgrade Expo to SDK ${MIN_EXPO_SDK_MAJOR} or later and run prebuild again.`
     );
   }
 

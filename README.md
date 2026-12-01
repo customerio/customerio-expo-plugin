@@ -14,6 +14,8 @@ The Expo plugin takes advantage of our [React Native SDK](https://github.com/cus
 
 After you add the plugin to your project, you'll need to install our React Native SDK and run pre-build. The plugin automatically generates and configures the necessary native code files required to make our React Native SDK to work on your project.
 
+The plugin needs Expo SDK 53 or later, and stops prebuild with a message on older SDKs.
+
 # Getting started
 
 You'll find our [complete SDK documentation at https://customer.io/docs/sdk/expo](https://customer.io/docs/sdk/expo/).
