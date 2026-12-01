@@ -1,3 +1,9 @@
+## [5.0.2](https://github.com/customerio/customerio-expo-plugin/compare/5.0.1...5.0.2) (2026-12-01)
+
+### Bug Fixes
+
+* stop on Expo SDKs older than 53 ([#459](https://github.com/customerio/customerio-expo-plugin/issues/459)) ([f323882](https://github.com/customerio/customerio-expo-plugin/commit/f323882821030616d6c766376928854117e509c9))
+
 ## [5.0.1](https://github.com/customerio/customerio-expo-plugin/compare/5.0.0...5.0.1) (2026-12-01)
 
 ### Bug Fixes
