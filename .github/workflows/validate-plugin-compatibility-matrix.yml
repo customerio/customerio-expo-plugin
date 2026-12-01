@@ -11,7 +11,7 @@ on:
         description: 'JSON matrix. Defaults to the complete supported-version and latest-version matrix.'
         type: string
         required: false
-        default: '[{"expo-version":54,"platform":"android","runs-on":"ubuntu-latest"},{"expo-version":54,"platform":"ios","runs-on":"macos-26","ios-push-provider":"apn"},{"expo-version":54,"platform":"ios","runs-on":"macos-26","ios-push-provider":"fcm"},{"expo-version":"latest","platform":"android","runs-on":"ubuntu-latest"},{"expo-version":"latest","platform":"ios","runs-on":"xcode-27","xcode-version":"27.0","launch-ios-major":27,"ios-push-provider":"apn"},{"expo-version":"latest","platform":"ios","runs-on":"xcode-27","xcode-version":"27.0","launch-ios-major":27,"ios-push-provider":"fcm"}]'
+        default: '[{"expo-version":54,"platform":"android","runs-on":"ubuntu-latest","configure-args":"--cio-plugin.geofence.enabled=false"},{"expo-version":54,"platform":"ios","runs-on":"macos-26","ios-push-provider":"apn","configure-args":"--cio-plugin.geofence.enabled=false"},{"expo-version":54,"platform":"ios","runs-on":"macos-26","ios-push-provider":"fcm"},{"expo-version":"latest","platform":"android","runs-on":"ubuntu-latest"},{"expo-version":"latest","platform":"ios","runs-on":"xcode-27","xcode-version":"27.0","launch-ios-major":27,"ios-push-provider":"apn"},{"expo-version":"latest","platform":"ios","runs-on":"xcode-27","xcode-version":"27.0","launch-ios-major":27,"ios-push-provider":"fcm"}]'
       overflow-label:
         description: 'Runner label for every iOS row, set only when the caller''s runner selector picked the second pool. Empty keeps each row''s own label.'
         type: string
@@ -114,12 +114,15 @@ jobs:
           npm run compatibility:setup-test-app -- \
             --app-path=${{ env.APP_PATH }}
 
+      # `configure-args` changes the default config for one row, such as geofence off on the
+      # SDK 54 Android and APN rows (see validate-plugin-compatibility-full.yml).
       - name: Configure Plugin with Default Config
         run: |
           npm run compatibility:configure-plugin -- \
             --app-path=${{ env.APP_PATH }} \
             --add-default-config \
-            --cio-plugin.ios.pushNotification.apiHost="proxy.example.com/\$&"
+            --cio-plugin.ios.pushNotification.apiHost="proxy.example.com/\$&" \
+            ${{ matrix.configure-args }}
 
       - name: Validate Plugin
         run: |

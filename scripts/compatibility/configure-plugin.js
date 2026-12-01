@@ -42,9 +42,10 @@ function getPluginConfigFromCliPrefix(pluginName) {
   const fullPrefix = `${prefix}.`; // e.g. "cio-plugin.", etc.
   const keyValues = parseArgsAsObject();
 
+  // The plugin checks its switches with `=== true`, so `true` and `false` are passed on as booleans.
   const configEntries = Object.entries(keyValues)
     .filter(([key]) => key.startsWith(fullPrefix))
-    .map(([key, value]) => [key.replace(fullPrefix, ""), value]);
+    .map(([key, value]) => [key.replace(fullPrefix, ""), value === "true" || value === "false" ? value === "true" : value]);
 
   return Object.fromEntries(configEntries);
 }
@@ -126,20 +127,31 @@ function execute() {
         handleDeeplinkInKilledState: true,
       },
     };
+    // Every optional module on, so the build compiles the plugin's generated Swift and Kotlin against the
+    // installed customerio-reactnative with all of the module switches the plugin writes for it.
+    const moduleOptions = {
+      location: { enabled: true },
+      geofence: { enabled: true },
+      liveNotifications: { enabled: true },
+    };
 
     if (USE_AUTO_INIT) {
       delete cioPluginConfig.ios?.pushNotification?.env;
-      Object.assign(cioPluginConfig, {
+      Object.assign(cioPluginConfig, moduleOptions, {
         config: {
           ...envConfig,
           siteId: "dummy-site-id",
+          location: { trackingMode: "MANUAL" },
+          geofence: { locationMode: "AUTOMATIC" },
+          liveNotifications: { types: ["io.customer.livenotifications.segments"] },
+          inApp: { android: { modalPresentation: "HOST_WINDOW" } },
         },
         android: androidConfig,
         ios: baseIosConfig,
       });
     } else {
       delete cioPluginConfig.config;
-      Object.assign(cioPluginConfig, {
+      Object.assign(cioPluginConfig, moduleOptions, {
         android: androidConfig,
         ios: {
           ...baseIosConfig,

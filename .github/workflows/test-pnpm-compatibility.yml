@@ -24,6 +24,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# The pnpm apps install the newest customerio-reactnative 8 release and evaluate its podspec, which can be a
+# release nobody has looked at yet.
+permissions:
+  contents: read
+
 jobs:
   pnpm-dev-apps:
     name: Build pnpm dev apps (isolated + hoisted) and verify artifacts

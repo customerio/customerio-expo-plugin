@@ -1,14 +1,16 @@
 const { testAppPath } = require("../../utils");
 const { isLiveNotificationsEnabled } = require("../../../plugin/src/helpers/utils/liveNotificationsEnabled");
+const { linkedSwiftPackageProducts } = require("../../../plugin/src/helpers/utils/xcodeSwiftPackages");
 const fs = require("fs-extra");
 const path = require("path");
+const xcode = require("xcode");
 
 const testProjectPath = testAppPath();
 const iosPath = path.join(testProjectPath, "ios");
 const podFilePath = path.join(iosPath, "Podfile");
 
-// The switches follow the app's own plugin config: test-app turns every module on, while the
-// compatibility workflows' default config leaves them off.
+// The switches follow the app's own plugin config: test-app and the compatibility workflows' default
+// config turn every module on, and some compatibility rows turn geofence off.
 const appJson = require(path.join(testProjectPath, "app.json"));
 const plugin = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === "customerio-expo-plugin")[1];
 const geofence = plugin.geofence?.enabled === true;
@@ -42,4 +44,22 @@ test("Plugin writes the module switches before the targets and adds no Customer.
     expect(content).not.toContain("# --- CustomerIO Host App START ---");
     expect(content).not.toContain("# --- CustomerIO Notification START ---");
     expect(content).not.toContain("# --- CustomerIO Live Activity START ---");
+});
+
+// customerio-reactnative's pod reads these switches and links the customerio-ios products they name. The push
+// handlers import Live Activities behind `canImport`, so a switch the pod stopped reading would still build and
+// leave the feature out. The Pods project exists after `pod install`, which a prebuild on Linux skips.
+const podsProjectPath = path.join(iosPath, "Pods", "Pods.xcodeproj", "project.pbxproj");
+(fs.existsSync(podsProjectPath) ? test : test.skip)("customerio-reactnative's pod links the modules the switches turn on", () => {
+    const pods = xcode.project(podsProjectPath);
+    pods.parseSync();
+
+    expect(linkedSwiftPackageProducts(pods, "customerio-reactnative")).toEqual(
+        expect.arrayContaining([
+            ...(provider === "nil" ? [] : provider === "'apn'" ? ["MessagingPushAPN"] : ["MessagingPushFCM", "CioFirebaseWrapper"]),
+            ...(location ? ["Location"] : []),
+            ...(geofence ? ["LocationGeofence"] : []),
+            ...(liveActivities ? ["LiveActivities"] : []),
+        ])
+    );
 });
