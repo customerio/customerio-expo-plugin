@@ -4,7 +4,7 @@ const semver = require('semver');
 function testAppPath() {
   const appPath = process.env.TEST_APP_PATH;
   if (appPath) {
-    return path.join(appPath);
+    return path.resolve(appPath);
   }
   return path.join(__dirname, '../test-app');
 }
