@@ -10,9 +10,10 @@ options, apart from `ios.useFrameworks` (below).
 - **Needs customerio-reactnative 8.** CocoaPods' central repository (trunk) stops accepting
   new versions on December 2, 2026, so new customerio-ios versions can't be published there.
   customerio-reactnative 7.4.0 with plugin 4.6.0 ships customerio-ios 5.3.1.
-  Prebuild stops with a message if an older customerio-reactnative is installed. As before, each plugin
-  release works with one exact customerio-reactnative version, its peer dependency: plugin 5.0.0 with
-  customerio-reactnative 8.0.0.
+  Prebuild stops with a message if an older customerio-reactnative is installed. Each plugin release
+  names the customerio-reactnative versions it works with as its peer dependency. Plugin 5.0.0 works
+  with 8.0.0 only. From 5.0.1, each plugin release works with one customerio-reactnative minor version
+  and its patch releases: plugin 5.0.1 with 8.0.x (`~8.0.0`).
 - **No Customer.io pod is installed.** The plugin no longer writes pod lines. React Native's
   autolinking adds the customerio-reactnative pod, and that pod adds customerio-ios as a Swift package.
 - **Optional iOS modules and the push provider are Podfile switches.** The plugin writes this block at
@@ -80,7 +81,7 @@ options, apart from `ios.useFrameworks` (below).
 This is the default Expo setup: EAS Build runs prebuild for you.
 
 ```bash
-npm install customerio-expo-plugin@5.0.0 customerio-reactnative@8.0.0
+npm install customerio-expo-plugin@5.0.1 customerio-reactnative@~8.0.0
 ```
 
 Build as usual. To build locally, regenerate the iOS project first:
@@ -97,7 +98,7 @@ during the build. Run it on your machine and commit the result.
 1. Update the packages:
 
    ```bash
-   npm install customerio-expo-plugin@5.0.0 customerio-reactnative@8.0.0
+   npm install customerio-expo-plugin@5.0.1 customerio-reactnative@~8.0.0
    ```
 
 2. Update the iOS project in place, keeping your own changes to it. On Expo SDK 57 and later:
@@ -143,10 +144,19 @@ during the build. Run it on your machine and commit the result.
 
 ### Every later customerio-reactnative update
 
-Each plugin release works with one exact customerio-reactnative version, so update the two together:
-install the new customerio-expo-plugin with the customerio-reactnative version it names as its peer
-dependency. A newer customerio-reactnative on its own stops npm with `ERESOLVE` until a plugin release
-names it.
+From plugin 5.0.1, a customerio-reactnative patch release installs on its own. Plugin 5.0.1 accepts
+any 8.0.x:
+
+```bash
+npm install customerio-reactnative@~8.0.0
+```
+
+A new customerio-reactnative minor or major version needs the plugin release that names it in its
+peer dependency. Update the two together: install the new customerio-expo-plugin with a
+customerio-reactnative version from that range. Installing customerio-reactnative outside the
+plugin's range on its own leaves the app with an unmet peer dependency: npm warns `ERESOLVE
+overriding peer dependency`, and every later `npm install` and `npm ci`, including EAS Build's, stops
+with `ERESOLVE`.
 
 When the new customerio-reactnative moves to another customerio-ios version of the same major, running
 `pod install` is enough: the extensions accept any version up to the next major, and resolve to the
@@ -172,7 +182,14 @@ that don't overlap.
   fastlane's `gym` with `codesigning_identity` does, or `xcodebuild CODE_SIGN_IDENTITY=...`. The
   `Customer.io_` targets are the resource bundles of the customerio-ios Swift package, which hold its
   privacy manifests. Xcode signs Swift package targets automatically, so with that identity and no
-  team they fail. In 4.x they came from pods, whose resource bundles CocoaPods leaves unsigned. Add
-  `CODE_SIGN_STYLE=Manual` to that command (with gym, `xcargs: "CODE_SIGN_STYLE=Manual"`), or set the
-  identity per target in the Xcode project instead of for the whole build. EAS Build's default signing
-  and Xcode's automatic signing set it per target, so they don't hit this.
+  team they fail. In 4.x they came from pods, whose resource bundles CocoaPods leaves unsigned. Any
+  one of these fixes it:
+  - If your build sets provisioning profiles for the app and its extensions, as fastlane `match` or
+    `sigh` do, pass the identity's full name, such as `Apple Distribution: Your Company (TEAMID)`, and
+    add `CODE_SIGN_STYLE=Manual` to that command (with gym, `xcargs: "CODE_SIGN_STYLE=Manual"`). With
+    a generic name such as `Apple Development`, the archive still fails.
+  - Drop the build-wide identity and pass only your team, `DEVELOPMENT_TEAM=TEAMID` (with gym,
+    `xcargs: "DEVELOPMENT_TEAM=TEAMID"`), so each target signs with its own settings.
+  - Set signing per target in the Xcode project instead of for the whole build.
+
+  EAS Build's default signing and Xcode's automatic signing set it per target, so they don't hit this.

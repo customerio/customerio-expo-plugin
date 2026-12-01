@@ -19,11 +19,11 @@ npm ci
 
 # The Customer.io plugin is the one deliberately-floating edge, installed as an
 # explicit step so the version is chosen here rather than by range resolution.
-# Installing it may also move `customerio-reactnative` within its `^` range,
-# because the plugin declares an exact peer on it — that is intended, and it is
-# the only package allowed to move after `npm ci`.
+# package.json pins `customerio-reactnative` exactly, inside the plugin's peer
+# range, so installing the plugin leaves it where `npm ci` put it. A plugin
+# whose peer range leaves out that pin stops here with `ERESOLVE`.
 #
-# `--no-save` keeps that movement in node_modules only. Without it, npm rewrites
+# `--no-save` keeps the plugin install in node_modules only. Without it, npm rewrites
 # the committed package.json and package-lock.json mid-run, which would leave a
 # dirty tree and make a later `npm ci` resolve something other than what is
 # committed — reintroducing the drift this lockfile exists to prevent.
