@@ -164,7 +164,9 @@ with `ERESOLVE`.
 
 When the new customerio-reactnative moves to another customerio-ios version of the same major, running
 `pod install` is enough: the extensions accept any version up to the next major, and resolve to the
-one the app's pod asks for. Build once, then commit the updated Podfile.lock and `Package.resolved`.
+one the app's pod asks for. Build once, then commit the updated Podfile.lock and `Package.resolved`. A CI
+build with `-onlyUsePackageVersionsFromResolvedFile` or `-disableAutomaticPackageResolution` fails while
+`Package.resolved` still has the old version.
 
 When it moves to a new customerio-ios major, repeat steps 2 to 6 so the extensions accept it. Until
 you do, Xcode can't resolve the Swift packages, because the pod and the extensions ask for versions
