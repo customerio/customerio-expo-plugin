@@ -87,21 +87,23 @@ describe('Expo scene version detection', () => {
     }
   );
 
-  it('preserves the existing prerelease behavior of older SDK gates', () => {
+  // Expo picks the native template by the SDK's major version, so a prerelease gets that SDK's
+  // project: a 53 prerelease is a Swift project, and a 54 prerelease has compileSdk 36.
+  it('treats a prerelease as its SDK in the Expo 53 gates', () => {
     expect(
       isExpoVersion53OrHigher({
         name: 'Test',
         slug: 'test',
         sdkVersion: '53.0.0-beta.1',
       })
-    ).toBe(false);
+    ).toBe(true);
     expect(
       isExpoVersion53OrLower({
         name: 'Test',
         slug: 'test',
         sdkVersion: '54.0.0-canary-20260826',
       })
-    ).toBe(true);
+    ).toBe(false);
   });
 });
 

@@ -75,6 +75,11 @@ options, apart from `ios.useFrameworks` (below).
 - **`ios.useFrameworks` in the plugin options no longer does anything.** It only set the linkage of
   the extension targets' pods, and there are none now. Remove it; prebuild warns while it's set. Keep
   setting your app's linkage with `expo-build-properties` (`ios.useFrameworks`), as before.
+- **Needs Expo SDK 53 or later.** React Native registers customerio-reactnative's iOS modules from
+  0.79, the version in Expo SDK 53. On older SDKs an iOS app can build with those modules missing, so
+  the Customer.io SDK does nothing. The plugin now stops with a message on older SDKs, for both
+  platforms, when Expo reads the app config (prebuild does). If your app is on Expo SDK 52 or older,
+  upgrade Expo before the steps below.
 
 ## Upgrade an app that doesn't commit `ios/`
 
@@ -169,6 +174,7 @@ that don't overlap.
 ## Troubleshooting
 
 - **`needs customerio-reactnative 8.0.0 or later`**: update customerio-reactnative, or keep plugin 4.x.
+- **`needs Expo SDK 53 or later`**: upgrade Expo to SDK 53 or later, then run prebuild again.
 - **`supports Expo's CocoaPods iOS build`**: the app config turns on Expo's Swift Package Manager preview
   (`experiments.swiftPackageManager`). The plugin passes your push provider and modules to
   customerio-reactnative through the Podfile, which only the CocoaPods build reads. Turn the preview off

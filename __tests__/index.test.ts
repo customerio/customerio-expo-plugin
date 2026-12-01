@@ -1,6 +1,6 @@
 import type { ExpoConfig } from '@expo/config-types';
 import withCustomerIOPlugin from '../plugin/src/index';
-import { isExpoVersion53OrHigher } from '../plugin/src/ios/utils';
+import { isExpoVersionBelowMinimum } from '../plugin/src/ios/utils';
 import { withCIOIos } from '../plugin/src/ios/withCIOIos';
 import { withCIOAndroid } from '../plugin/src/android/withCIOAndroid';
 import { withExpoVersion } from '../plugin/src/utils/writeExpoVersion';
@@ -11,8 +11,8 @@ jest.mock('../plugin/src/ios/withCIOIos');
 jest.mock('../plugin/src/android/withCIOAndroid');
 jest.mock('../plugin/src/utils/writeExpoVersion');
 
-const mockIsExpo53 = isExpoVersion53OrHigher as jest.MockedFunction<
-  typeof isExpoVersion53OrHigher
+const mockIsBelowMinimum = isExpoVersionBelowMinimum as jest.MockedFunction<
+  typeof isExpoVersionBelowMinimum
 >;
 const mockWithCIOIos = withCIOIos as jest.MockedFunction<typeof withCIOIos>;
 const mockWithCIOAndroid = withCIOAndroid as jest.MockedFunction<typeof withCIOAndroid>;
@@ -24,7 +24,7 @@ const baseProps: CustomerIOPluginOptions = {
   ios: { iosPath: 'ios' },
 };
 
-describe('withCustomerIOPlugin geofence gating', () => {
+describe('withCustomerIOPlugin geofence', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockWithExpoVersion.mockImplementation((c) => c);
@@ -32,17 +32,7 @@ describe('withCustomerIOPlugin geofence gating', () => {
     mockWithCIOAndroid.mockImplementation((c) => c as ExpoConfig);
   });
 
-  it('throws when geofence.enabled on Expo < 53', () => {
-    mockIsExpo53.mockReturnValue(false);
-
-    expect(() =>
-      withCustomerIOPlugin(baseConfig, { ...baseProps, geofence: { enabled: true } })
-    ).toThrow(/geofence requires Expo SDK 53/);
-  });
-
-  it('does not throw and forwards geofence to platform mods on Expo 53+', () => {
-    mockIsExpo53.mockReturnValue(true);
-
+  it('forwards geofence to both platform mods', () => {
     const geofence = { enabled: true };
     withCustomerIOPlugin(baseConfig, { ...baseProps, geofence });
 
@@ -65,17 +55,9 @@ describe('withCustomerIOPlugin geofence gating', () => {
       undefined
     );
   });
-
-  it('does not throw when geofence is disabled on Expo < 53', () => {
-    mockIsExpo53.mockReturnValue(false);
-
-    expect(() =>
-      withCustomerIOPlugin(baseConfig, { ...baseProps, geofence: { enabled: false } })
-    ).not.toThrow();
-  });
 });
 
-describe('withCustomerIOPlugin Live Notifications gating', () => {
+describe('withCustomerIOPlugin Live Notifications', () => {
   let warnSpy: jest.SpyInstance;
 
   beforeEach(() => {
@@ -90,27 +72,7 @@ describe('withCustomerIOPlugin Live Notifications gating', () => {
     warnSpy.mockRestore();
   });
 
-  // Pre-53 projects never reach withCIOIosSwift, so the AppDelegate is never wired to route a
-  // tapped activity's URL. Failing loudly beats shipping a widget whose taps go nowhere.
-  it('throws when liveNotifications.enabled on Expo < 53', () => {
-    mockIsExpo53.mockReturnValue(false);
-
-    expect(() =>
-      withCustomerIOPlugin(baseConfig, { ...baseProps, liveNotifications: { enabled: true } })
-    ).toThrow(/Live Notifications requires Expo SDK 53/);
-  });
-
-  it('does not throw when liveNotifications is disabled on Expo < 53', () => {
-    mockIsExpo53.mockReturnValue(false);
-
-    expect(() =>
-      withCustomerIOPlugin(baseConfig, { ...baseProps, liveNotifications: { enabled: false } })
-    ).not.toThrow();
-  });
-
-  it('forwards liveNotifications to both platform mods on Expo 53+', () => {
-    mockIsExpo53.mockReturnValue(true);
-
+  it('forwards liveNotifications to both platform mods', () => {
     const liveNotifications = { enabled: true };
     withCustomerIOPlugin(baseConfig, { ...baseProps, liveNotifications });
 
@@ -138,8 +100,6 @@ describe('withCustomerIOPlugin Live Notifications gating', () => {
   // setup without it generates the widget and the plist key but never adds the native module, so
   // nothing is registered for push-to-start.
   it('warns when enabled alongside a config that omits liveNotifications', () => {
-    mockIsExpo53.mockReturnValue(true);
-
     withCustomerIOPlugin(baseConfig, {
       ...baseProps,
       config: { cdpApiKey: 'key' },
@@ -152,8 +112,6 @@ describe('withCustomerIOPlugin Live Notifications gating', () => {
   });
 
   it('does not warn when the config declares liveNotifications', () => {
-    mockIsExpo53.mockReturnValue(true);
-
     withCustomerIOPlugin(baseConfig, {
       ...baseProps,
       config: { cdpApiKey: 'key', liveNotifications: { types: [] } },
@@ -168,8 +126,6 @@ describe('withCustomerIOPlugin Live Notifications gating', () => {
   // The JavaScript initialization path: no `config` at all, so `enabled` is the only way to ask for
   // the native artifacts and there is nothing to warn about.
   it('does not warn when there is no config at all', () => {
-    mockIsExpo53.mockReturnValue(true);
-
     withCustomerIOPlugin(baseConfig, { ...baseProps, liveNotifications: { enabled: true } });
 
     expect(warnSpy).not.toHaveBeenCalled();
@@ -179,8 +135,6 @@ describe('withCustomerIOPlugin Live Notifications gating', () => {
   // they have to be reconciled before the platform mods run. Leaving `config.liveNotifications` in
   // place while `enabled: false` removes the pod subspec emits Swift that imports an unlinked module.
   it('strips config.liveNotifications from both platforms when enabled is false', () => {
-    mockIsExpo53.mockReturnValue(true);
-
     withCustomerIOPlugin(baseConfig, {
       ...baseProps,
       config: { cdpApiKey: 'key', liveNotifications: { types: ['io.customer.livenotifications.segments'] } },
@@ -198,8 +152,6 @@ describe('withCustomerIOPlugin Live Notifications gating', () => {
   });
 
   it('leaves config.liveNotifications intact when the feature is on', () => {
-    mockIsExpo53.mockReturnValue(true);
-
     const liveNotificationsConfig = { types: ['io.customer.livenotifications.segments'] };
     withCustomerIOPlugin(baseConfig, {
       ...baseProps,
@@ -214,7 +166,6 @@ describe('withCustomerIOPlugin Live Notifications gating', () => {
 describe('withCustomerIOPlugin firebaseInstallationId', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockIsExpo53.mockReturnValue(true);
     mockWithExpoVersion.mockImplementation((c) => c);
     mockWithCIOIos.mockImplementation((c) => c);
     mockWithCIOAndroid.mockImplementation((c) => c as ExpoConfig);
@@ -248,7 +199,6 @@ describe('withCustomerIOPlugin firebaseInstallationId', () => {
 describe('withCustomerIOPlugin secret key guard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockIsExpo53.mockReturnValue(true);
     mockWithExpoVersion.mockImplementation((c) => c);
     mockWithCIOIos.mockImplementation((c) => c);
     mockWithCIOAndroid.mockImplementation((c) => c as ExpoConfig);
@@ -305,4 +255,24 @@ describe('withCustomerIOPlugin secret key guard', () => {
       ).not.toThrow();
     }
   );
+});
+
+describe('withCustomerIOPlugin Expo SDK floor', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('stops before any platform setup on an Expo SDK below the floor', () => {
+    mockIsBelowMinimum.mockReturnValueOnce(true);
+
+    expect(() =>
+      withCustomerIOPlugin({ ...baseConfig, sdkVersion: '52.0.0' }, baseProps)
+    ).toThrow(
+      'customerio-expo-plugin needs Expo SDK 53 or later, but this app uses Expo SDK 52.0.0. ' +
+        'Upgrade Expo to SDK 53 or later and run prebuild again.'
+    );
+    expect(mockWithExpoVersion).not.toHaveBeenCalled();
+    expect(mockWithCIOIos).not.toHaveBeenCalled();
+    expect(mockWithCIOAndroid).not.toHaveBeenCalled();
+  });
 });

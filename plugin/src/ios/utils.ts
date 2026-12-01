@@ -211,33 +211,35 @@ export const isFcmPushProvider = (
   return iosOptions?.pushNotification?.provider === 'fcm';
 };
 
-/** Checks if Expo SDK version meets minimum version requirement */
-function isExpoVersionOrHigher(
-  config: ExpoConfig,
-  minVersion: string
-): boolean {
-  const sdkVersion = config.sdkVersion || '';
-  const validVersion = semver.valid(sdkVersion) || semver.coerce(sdkVersion);
-  if (!validVersion) return false;
-  return semver.gte(validVersion, minVersion);
+// The app's Expo SDK major version, or null when the config has none. A prerelease counts as its SDK
+// (`53.0.0-preview.1` is 53), because Expo picks the native template by the SDK's major version.
+function expoSdkMajor(config: Pick<ExpoConfig, 'sdkVersion'>): number | null {
+  return semver.coerce(config.sdkVersion || '')?.major ?? null;
 }
 
 /** Returns true if Expo SDK version is >= 53.0.0 */
 export const isExpoVersion53OrHigher = (config: ExpoConfig): boolean => {
-  return isExpoVersionOrHigher(config, '53.0.0');
+  const major = expoSdkMajor(config);
+  return major !== null && major >= 53;
 };
 
 /** Returns true if Expo uses the generated UIScene lifecycle (SDK >= 58.0.0). */
 export const isExpoVersion58OrHigher = (config: ExpoConfig): boolean => {
-  // Expo prereleases already use the next SDK's native template. Compare the coerced major version
-  // here without changing prerelease behavior for the older version gates above.
-  const coercedVersion = semver.coerce(config.sdkVersion || '');
-  return coercedVersion
-    ? semver.gte(coercedVersion, '58.0.0')
-    : false;
+  const major = expoSdkMajor(config);
+  return major !== null && major >= 58;
 };
 
-/** Returns true if Expo SDK version is <= 53.x.x (used for Android 16 compat detection) */
+/** Oldest Expo SDK this plugin supports. */
+export const MIN_EXPO_SDK_MAJOR = 53;
+
+/** Returns true if the app's Expo SDK is older than MIN_EXPO_SDK_MAJOR. An unreadable version returns false. */
+export const isExpoVersionBelowMinimum = (config: Pick<ExpoConfig, 'sdkVersion'>): boolean => {
+  const major = expoSdkMajor(config);
+  return major !== null && major < MIN_EXPO_SDK_MAJOR;
+};
+
+/** Returns true if Expo SDK version is <= 53.x.x, or unreadable (used for Android 16 compat detection) */
 export const isExpoVersion53OrLower = (config: ExpoConfig): boolean => {
-  return !isExpoVersionOrHigher(config, '54.0.0');
+  const major = expoSdkMajor(config);
+  return major === null || major <= 53;
 };
