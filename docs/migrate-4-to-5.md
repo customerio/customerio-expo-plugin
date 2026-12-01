@@ -184,9 +184,10 @@ that don't overlap.
   privacy manifests. Xcode signs Swift package targets automatically, so with that identity and no
   team they fail. In 4.x they came from pods, whose resource bundles CocoaPods leaves unsigned. Any
   one of these fixes it:
-  - Pass the identity's full name, such as `Apple Distribution: Your Company (TEAMID)`, and add
-    `CODE_SIGN_STYLE=Manual` to that command (with gym, `xcargs: "CODE_SIGN_STYLE=Manual"`). With a
-    generic name such as `Apple Development`, the archive still fails.
+  - If your build sets provisioning profiles for the app and its extensions, as fastlane `match` or
+    `sigh` do, pass the identity's full name, such as `Apple Distribution: Your Company (TEAMID)`, and
+    add `CODE_SIGN_STYLE=Manual` to that command (with gym, `xcargs: "CODE_SIGN_STYLE=Manual"`). With
+    a generic name such as `Apple Development`, the archive still fails.
   - Drop the build-wide identity and pass only your team, `DEVELOPMENT_TEAM=TEAMID` (with gym,
     `xcargs: "DEVELOPMENT_TEAM=TEAMID"`), so each target signs with its own settings.
   - Set signing per target in the Xcode project instead of for the whole build.
