@@ -66,7 +66,8 @@ function execute() {
   // to each new release. A PR's builds then check the version that PR names, and every run of a commit
   // checks the same one.
   const rnSdkVersion = require("../../test-app/package.json").dependencies[CUSTOMER_IO_REACT_NATIVE_SDK_NAME];
-  const RN_SDK_DEPENDENCY = `${CUSTOMER_IO_REACT_NATIVE_SDK_NAME}@${rnSdkVersion}`;
+  // Quoted, so a range such as `>=8.1.0` reaches npm rather than the shell.
+  const RN_SDK_DEPENDENCY = `'${CUSTOMER_IO_REACT_NATIVE_SDK_NAME}@${rnSdkVersion}'`;
 
   // Define dependencies including the local plugin package
   const DEFAULT_DEPENDENCIES = [EXPO_BUILD_PROPERTIES_PLUGIN, PLUGIN_TGZ_DEPENDENCY, RN_SDK_DEPENDENCY];
