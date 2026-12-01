@@ -93,12 +93,16 @@ platform :ios do
       teamid: "2YC97BQN3N"
     )
 
+    # gym passes the identity to every target, including the resource bundles of the customerio-ios Swift
+    # package (Customer.io_<Module>). Xcode signs package targets automatically, and with an identity but no
+    # team they fail with "requires a development team". Manual style signs them with this identity instead.
     gym(
       scheme: "ExpoTestbed",
       workspace: "ios/ExpoTestbed.xcworkspace",
       export_method: "ad-hoc",
       configuration: "Release",
-      codesigning_identity: "Apple Distribution: Peaberry Software, Inc. (2YC97BQN3N)"
+      codesigning_identity: "Apple Distribution: Peaberry Software, Inc. (2YC97BQN3N)",
+      xcargs: "CODE_SIGN_STYLE=Manual"
     )
 
     # function 'setup_google_bucket_access' is a re-usable function inside of apple-code-signing Fastfile that we imported.
