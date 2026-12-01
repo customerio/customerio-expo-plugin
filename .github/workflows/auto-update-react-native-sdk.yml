@@ -48,9 +48,9 @@ jobs:
         run: |
           CURRENT=$(node -p "require('./test-app/package.json').dependencies['customerio-reactnative']")
           RANGE=$(node -p "require('./package.json').peerDependencies['customerio-reactnative']")
-          # Releases in the peer range, oldest first. A range leaves out prereleases, which npm would
-          # reject against the plugin's peer anyway.
-          ACCEPTED=$(npm view "customerio-reactnative@$RANGE" version --json | jq -r 'if type == "array" then .[] else . end')
+          # Releases in the peer range, sorted by version so the last one is the newest. A range leaves out
+          # prereleases, which npm would reject against the plugin's peer anyway.
+          ACCEPTED=$(npm view "customerio-reactnative@$RANGE" version --json | jq -r 'if type == "array" then .[] else . end' | sort -V)
           LATEST="${INPUT_VERSION:-$(tail -n 1 <<< "$ACCEPTED")}"
 
           # The version ends up in the update job's scripts, which later hold a token that can write to main.
