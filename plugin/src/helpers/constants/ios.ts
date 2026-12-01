@@ -1,93 +1,3 @@
-import fs from 'fs';
-import * as semver from 'semver';
-
-const path = require('path');
-import { resolveRNSDK, tryReadRNVersion } from '../../utils/resolveRNSDK';
-import { logger } from '../../utils/logger';
-
-// Threshold at which React Native pod autolinking moves from
-// @react-native-community/cli (lexical, symlink-preserving) to
-// expo-modules-autolinking (realpath). The two flavors emit different
-// :path strings on pnpm/yarn-symlink layouts, so to keep CocoaPods happy
-// we must match whichever flavor will resolve the same package later.
-const RN_REALPATH_AUTOLINKING_MIN_VERSION = '0.80.0';
-
-/**
- * Returns the relative path from the iOS project dir to the installed
- * customerio-reactnative directory, in the exact form React Native pod
- * autolinking will emit for the same package. The two autolinking
- * flavors disagree on path shape under pnpm/yarn symlinks:
- *
- *   - RN <0.80 (`@react-native-community/cli`): walks node_modules
- *     lexically, preserves symlinks. We keep the symlink path too —
- *     `tryResolveRNSDK` already does this without calling realpath.
- *
- *   - RN >=0.80 (`expo-modules-autolinking`): realpaths the package
- *     via Node, emitting the underlying `.pnpm/...` (or yarn-classic)
- *     path. We match by realpath'ing the resolved directory.
- *
- * Decision points are logged through the shared logger, gated by
- * CUSTOMERIO_DEBUG_MODE. Defaulting to silent keeps the prebuild output
- * clean for hosts that parse it (Expo's `--json` config, EAS build
- * tooling), while still giving support a "rerun with this flag" path
- * for triaging path-resolution issues.
- */
-export function getRelativePathToRNSDK(iosPath: string) {
-  const rootAppPath = path.dirname(iosPath);
-  logger.info(
-    `Resolving customerio-reactnative for Podfile (iosPath=${iosPath}, projectRoot=${rootAppPath})`
-  );
-
-  const { packageDir } = resolveRNSDK(rootAppPath);
-  logger.info(`customerio-reactnative resolved to: ${packageDir}`);
-
-  const rnVersion = tryReadRNVersion(rootAppPath);
-  logger.info(`Detected react-native version: ${rnVersion ?? 'unknown'}`);
-
-  const useLexical = shouldUseLexicalPath(rnVersion);
-  logger.info(
-    useLexical
-      ? `RN <${RN_REALPATH_AUTOLINKING_MIN_VERSION} — using lexical/symlink path to match @react-native-community/cli autolinking`
-      : `RN >=${RN_REALPATH_AUTOLINKING_MIN_VERSION} or unknown — using realpath to match expo-modules-autolinking`
-  );
-
-  let absolutePath: string;
-  if (useLexical) {
-    absolutePath = packageDir;
-  } else {
-    try {
-      absolutePath = fs.realpathSync(packageDir);
-      if (absolutePath !== packageDir) {
-        logger.info(`Realpath differs from resolved dir: ${absolutePath}`);
-      }
-    } catch (err) {
-      logger.warn(
-        `realpathSync failed (${
-          err instanceof Error ? err.message : String(err)
-        }); falling back to symlink path`
-      );
-      absolutePath = packageDir;
-    }
-  }
-
-  const relativePath = path.relative(iosPath, absolutePath);
-  logger.info(`Final Podfile :path => '${relativePath}'`);
-  return relativePath;
-}
-
-function shouldUseLexicalPath(rnVersion: string | null): boolean {
-  if (!rnVersion) {
-    // Modern Expo (realpath) has been the working path for the last few
-    // SDKs, so it's the safer default when RN can't be detected.
-    return false;
-  }
-  const coerced = semver.valid(rnVersion) || semver.coerce(rnVersion);
-  if (!coerced) {
-    return false;
-  }
-  return semver.lt(coerced, RN_REALPATH_AUTOLINKING_MIN_VERSION);
-}
-
 export const GROUP_IDENTIFIER_TEMPLATE_REGEX = /{{GROUP_IDENTIFIER}}/gm;
 export const BUNDLE_SHORT_VERSION_TEMPLATE_REGEX = /{{BUNDLE_SHORT_VERSION}}/gm;
 export const BUNDLE_VERSION_TEMPLATE_REGEX = /{{BUNDLE_VERSION}}/gm;
@@ -124,6 +34,11 @@ export const CIO_NOTIFICATION_TARGET_NAME = 'NotificationService';
 export const CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME = 'CIOLiveActivityWidget';
 // Live Activities require iOS 16.2+; used as the injected widget extension's deployment target.
 export const DEFAULT_LIVE_ACTIVITY_DEPLOYMENT_TARGET = '16.2';
+
+// The Customer.io iOS SDK's Swift package. Spelled exactly as customerio-reactnative's podspec passes
+// it to React Native's `spm_dependency`, so the Pods project and the app project name one package.
+export const CUSTOMERIO_IOS_PACKAGE_URL =
+  'https://github.com/customerio/customerio-ios.git';
 
 export const CIO_APPDELEGATEHEADER_IMPORT_SNIPPET = `#import <UserNotifications/UserNotifications.h>`;
 export const CIO_APPDELEGATEHEADER_USER_NOTIFICATION_CENTER_SNIPPET =
@@ -226,6 +141,30 @@ export const CIO_REGISTER_PUSHNOTIFICATION_SNIPPET = `
       }
     }
   }`;
+
+// How the FCM push handler gets Firebase configured. When customerio-reactnative adds Firebase (the
+// `fcm` provider), the app target links FirebaseCore and calls it directly.
+export const CIO_FIREBASE_CORE_IMPORT_SNIPPET = 'import FirebaseCore\n';
+export const CIO_CONFIGURE_FIREBASE_SNIPPET = `if (FirebaseApp.app() == nil) {
+      FirebaseApp.configure()
+    }`;
+
+// With ios.pushNotification.useFirebaseFromApp the app brings Firebase, from pods or from React Native
+// Firebase's Swift packages, and the app target may not link FirebaseCore itself (React Native
+// Firebase links it there only on a second pod install). Finding FirebaseApp through the
+// Objective-C runtime, the way the Customer.io SDK finds FirebaseMessaging, leaves the app target with
+// no link-time Firebase dependency.
+export const CIO_CONFIGURE_FIREBASE_FROM_APP_SNIPPET = `// The app brings Firebase (useFirebaseFromApp), so find FirebaseApp at runtime rather than linking it.
+    if let firebaseAppClass = NSClassFromString("FIRApp"),
+       let firebaseApp = firebaseAppClass as AnyObject as? NSObjectProtocol,
+       firebaseApp.responds(to: NSSelectorFromString("defaultApp")),
+       firebaseApp.responds(to: NSSelectorFromString("configure")) {
+      if firebaseApp.perform(NSSelectorFromString("defaultApp"))?.takeUnretainedValue() == nil {
+        _ = firebaseApp.perform(NSSelectorFromString("configure"))
+      }
+    } else {
+      NSLog("[CustomerIO] Firebase is not in this app, so Customer.io can't receive an FCM token. ios.pushNotification.useFirebaseFromApp is set: add Firebase to the app, for example with React Native Firebase, or remove useFirebaseFromApp so the Customer.io plugin adds it.")
+    }`;
 
 export const CIO_REGISTER_PUSHNOTIFICATION_SNIPPET_v2 = `
     let center  = UNUserNotificationCenter.current()

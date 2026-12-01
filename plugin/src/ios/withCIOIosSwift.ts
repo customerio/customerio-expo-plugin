@@ -12,6 +12,9 @@ import {
   CIO_NATIVE_SDK_INITIALIZE_SNIPPET,
   CIO_REGISTER_PUSHNOTIFICATION_SNIPPET_v2,
   CIO_REGISTER_PUSH_NOTIFICATION_PLACEHOLDER,
+  CIO_CONFIGURE_FIREBASE_FROM_APP_SNIPPET,
+  CIO_CONFIGURE_FIREBASE_SNIPPET,
+  CIO_FIREBASE_CORE_IMPORT_SNIPPET,
 } from '../helpers/constants/ios';
 import { replaceCodeByRegex } from '../helpers/utils/codeInjection';
 import { FileManagement } from '../helpers/utils/fileManagement';
@@ -102,6 +105,25 @@ const copyAndConfigureAppDelegateHandler = (
 
   return config;
 };
+
+/**
+ * Pure string transform for the FCM push handler's Firebase setup: a direct FirebaseCore call when
+ * customerio-reactnative adds Firebase (`fcm`), a runtime lookup when the app brings its own
+ * (`useFirebaseFromApp`). The APN
+ * handler has neither placeholder. Exported for tests.
+ */
+export function applyFirebaseOwnershipToPushHandler(
+  content: string,
+  firebaseFromApp: boolean
+): string {
+  return content
+    .replace(/\{\{FIREBASE_CORE_IMPORT\}\}/, () =>
+      firebaseFromApp ? '' : CIO_FIREBASE_CORE_IMPORT_SNIPPET
+    )
+    .replace(/\{\{CONFIGURE_FIREBASE\}\}/, () =>
+      firebaseFromApp ? CIO_CONFIGURE_FIREBASE_FROM_APP_SNIPPET : CIO_CONFIGURE_FIREBASE_SNIPPET
+    );
+}
 
 const copyAndConfigurePushAppDelegateHandler = ({
   xcodeProject,
@@ -194,6 +216,11 @@ const copyAndConfigurePushAppDelegateHandler = ({
     handlerFileContent,
     /\{\{APP_GROUP_ID_BUILDER_LINE\}\}/,
     appGroupIdBuilderLine
+  );
+
+  handlerFileContent = applyFirebaseOwnershipToPushHandler(
+    handlerFileContent,
+    props.pushNotification?.useFirebaseFromApp === true
   );
 
   // Add auto initialization if sdkConfig is provided
@@ -837,7 +864,7 @@ function enableLiveActivityImport(contents: string): string {
   )}`;
 }
 
-/** Keep a generated import compilable after the Live Activities subspec is removed. */
+/** Keep a generated import compilable after the Live Activities module is turned off. */
 function disableLiveActivityImport(contents: string): string {
   const conditionalImport = conditionalLiveActivityImportMatch(contents);
   const unconditionalImport = unconditionalLiveActivityImportMatch(contents);

@@ -1,312 +1,216 @@
-import path from 'path';
-import * as semver from 'semver';
-import type { CustomerIOPluginOptionsIOS } from '../../types/cio-types';
 import { logger } from '../../utils/logger';
-import { tryReadRNSDKVersion } from '../../utils/resolveRNSDK';
-import { CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME, getRelativePathToRNSDK } from '../constants/ios';
-import { injectCodeByRegex } from './codeInjection';
-import { FileManagement } from './fileManagement';
 
-export type InjectCIOPodfileOptions = {
-  /** When true, add the location subspec. When false/omit, use single push subspec only. */
-  locationEnabled?: boolean;
-  /** When true, add the geofence subspec (implies location). */
-  geofenceEnabled?: boolean;
-  /** When false, omit the push provider subspec (location/geofence-only). When true/omit, include it. */
-  hasPush?: boolean;
-  /** When true, add the `liveactivities` subspec (enables -DCIO_LIVEACTIVITIES_ENABLED). */
-  liveNotificationsEnabled?: boolean;
-  /**
-   * FCM only. When true, use the `fcm-core` subspec, which adds no Firebase of its own and uses the
-   * FirebaseMessaging the app already has (e.g. from React Native Firebase over Swift Package
-   * Manager). Ignored for APN.
-   */
-  useFirebaseFromApp?: boolean;
+/**
+ * The Customer.io iOS modules the app links. customerio-reactnative's podspec reads them from Podfile
+ * globals, where an unset switch means off. The plugin writes all four anyway, so the Podfile states
+ * the app's choices explicitly.
+ */
+export type CioModuleSwitches = {
+  locationEnabled: boolean;
+  /** Geofence needs the Location module too, so it turns location on as well. */
+  geofenceEnabled: boolean;
+  liveActivitiesEnabled: boolean;
+  /** The push module to link, as 7.x's push subspecs chose it. Absent when push is off: none is linked. */
+  pushProvider?: CioPushProvider;
 };
 
-/** Builds the host-app pod snippet for the Podfile.
- *
- * The :path is resolved at prebuild time by `getRelativePathToRNSDK`,
- * which dispatches on the installed React Native version so the path
- * matches what RN pod autolinking will emit (lexical for RN <0.80,
- * realpath for RN >=0.80). Baking the resolved string directly avoids
- * any Ruby/install-time logic in the Podfile and keeps the snippet
- * trivially diff-able.
- *
- * Exported for tests.
+/**
+ * The podspec's providers, as 7.x's push subspecs: `apn`, `fcm` (FCM, and the pod adds FirebaseMessaging)
+ * and `fcm-core` (FCM, using the app's own FirebaseMessaging, for `useFirebaseFromApp`).
  */
-export function buildHostAppPodSnippet(
-  iosPath: string,
-  isFcmPushProvider: boolean,
-  options?: InjectCIOPodfileOptions
-): string {
-  const resolvedPath = getRelativePathToRNSDK(iosPath);
-  const locationEnabled = options?.locationEnabled === true;
-  const geofenceEnabled = options?.geofenceEnabled === true;
-  const liveNotificationsEnabled = options?.liveNotificationsEnabled === true;
-  const hasPush = options?.hasPush !== false;
-  const pushSubspec = isFcmPushProvider
-    ? options?.useFirebaseFromApp === true
-      ? 'fcm-core'
-      : 'fcm'
-    : 'apn';
+export type CioPushProvider = 'apn' | 'fcm' | 'fcm-core';
 
-  // No optional modules: keep the single push-provider subspec form. hasPush is intentionally
-  // not checked here — callers only pass hasPush:false alongside an enabled optional module.
-  if (!locationEnabled && !geofenceEnabled && !liveNotificationsEnabled) {
-    return `pod 'customerio-reactnative/${pushSubspec}', :path => '${resolvedPath}'`;
-  }
+// The Podfile global the customerio-reactnative podspec reads to pick the push module.
+const PUSH_PROVIDER_GLOBAL = '$customerio_push_provider';
 
-  // Otherwise the explicit :subspecs array form, naming whichever modules are enabled.
-  // Geofence pulls in Location transitively (and defines CIO_LOCATION_ENABLED), so the
-  // 'location' subspec is redundant when geofence is enabled.
-  const subspecs = [
-    ...(hasPush ? [pushSubspec] : []),
-    ...(locationEnabled && !geofenceEnabled ? ['location'] : []),
-    ...(geofenceEnabled ? ['geofence'] : []),
-    ...(liveNotificationsEnabled ? ['liveactivities'] : []),
-  ];
-  const subspecList = subspecs.map((s) => `'${s}'`).join(', ');
-  return `pod 'customerio-reactnative', :subspecs => [${subspecList}], :path => '${resolvedPath}'`;
-}
+const SWITCHES_BLOCK_START = '# --- CustomerIO Module Switches START ---';
+const SWITCHES_BLOCK_END = '# --- CustomerIO Module Switches END ---';
 
 /**
- * Expo's Podfile calls `use_frameworks!` inside the host app's target only, so the extension
- * targets appended after it need their own line to match. CocoaPods won't integrate an extension
- * whose linkage differs from its host's, and React Native Firebase 26.1+ also stops `pod install`
- * when any target builds its pods statically while Firebase comes from Swift Package Manager.
+ * Blocks customerio-expo-plugin 4.x wrote: the app target's customerio-reactnative subspec line and
+ * the extension targets' Customer.io pods. Customer.io ships no pods any more (autolinking adds the
+ * customerio-reactnative pod on its own, and the extensions link the iOS SDK's Swift package), so an
+ * in-place prebuild of an older project removes them. Pods an app added inside one of these blocks
+ * stay, with the target line around them.
  */
-function extensionUseFrameworksLine(
-  useFrameworks: CustomerIOPluginOptionsIOS['useFrameworks']
-): string {
-  if (useFrameworks === 'static' || useFrameworks === 'dynamic') {
-    return `use_frameworks! :linkage => :${useFrameworks}`;
-  }
-  return '';
-}
-
-const HOST_APP_BLOCK_START = '# --- CustomerIO Host App START ---';
-const HOST_APP_BLOCK_END = '# --- CustomerIO Host App END ---';
-const NOTIFICATION_BLOCK_START = '# --- CustomerIO Notification START ---';
-const NOTIFICATION_BLOCK_END = '# --- CustomerIO Notification END ---';
-const LIVE_ACTIVITY_BLOCK_START = '# --- CustomerIO Live Activity START ---';
-const LIVE_ACTIVITY_BLOCK_END = '# --- CustomerIO Live Activity END ---';
-
-/**
- * Pure string transform: given the existing Podfile contents, returns the
- * Podfile with the CustomerIO host-app block injected before the Expo
- * `post_install do |installer|` anchor. If the plugin already owns a block, it
- * is replaced so provider and optional-module changes are reflected on
- * incremental prebuilds.
- */
-export function injectHostAppPodfileCode(
-  podfileContent: string,
-  iosPath: string,
-  isFcmPushProvider: boolean,
-  options?: InjectCIOPodfileOptions
-): string {
-  const podLine = buildHostAppPodSnippet(iosPath, isFcmPushProvider, options);
-  const snippetToInjectInPodfile = `
-${HOST_APP_BLOCK_START}
-  ${podLine}
-${HOST_APP_BLOCK_END}
-`.trim();
-
-  const replaced = replaceManagedBlock(
-    podfileContent,
-    HOST_APP_BLOCK_START,
-    HOST_APP_BLOCK_END,
-    snippetToInjectInPodfile
-  );
-  if (replaced !== undefined) {
-    return replaced;
-  }
-
-  // The "post_install" line is always present in an Expo project Podfile, so
-  // it is a reliable anchor for the initial insertion.
-  const lineInPodfileToInjectSnippetBefore = /post_install do \|installer\|/;
-
-  return injectCodeByRegex(
-    podfileContent,
-    lineInPodfileToInjectSnippetBefore,
-    snippetToInjectInPodfile,
-  ).join('\n');
-}
-
-const FCM_CORE_MIN_RN_SDK_VERSION = '7.1.0';
-
-/**
- * Older customerio-reactnative versions have no `fcm-core` subspec. Stop prebuild with the reason
- * rather than leave `pod install` to fail on the missing subspec. An unreadable version is let
- * through: CocoaPods still reports the subspec it can't find.
- */
-function assertRNSDKSupportsFcmCore(iosPath: string) {
-  const installed = tryReadRNSDKVersion(path.dirname(iosPath));
-  const coerced = installed ? semver.coerce(installed) : null;
-  if (installed && coerced && semver.lt(coerced, FCM_CORE_MIN_RN_SDK_VERSION)) {
-    throw new Error(
-      `ios.pushNotification.useFirebaseFromApp needs customerio-reactnative ${FCM_CORE_MIN_RN_SDK_VERSION} or later, but ${installed} is installed. ` +
-        'Update customerio-reactnative, or remove useFirebaseFromApp to keep the fcm subspec.'
-    );
-  }
-}
-
-export async function injectCIOPodfileCode(
-  iosPath: string,
-  isFcmPushProvider: boolean,
-  options?: InjectCIOPodfileOptions
-) {
-  if (isFcmPushProvider && options?.useFirebaseFromApp === true) {
-    assertRNSDKSupportsFcmCore(iosPath);
-  }
-
-  const filename = `${iosPath}/Podfile`;
-  const podfile = await FileManagement.read(filename);
-  const next = injectHostAppPodfileCode(podfile, iosPath, isFcmPushProvider, options);
-  if (next !== podfile) {
-    // Await: the next iOS mod (withCioNotificationsXcodeProject) reads this
-    // same Podfile. Returning before the write flushes lets the next read
-    // race against the in-flight truncate, which (via FileManagement.read's
-    // empty-data fallback) rejects with null and aborts the NSE pipeline.
-    await FileManagement.write(filename, next);
-  } else {
-    logger.info('CustomerIO Podfile snippets already exists. Skipping...');
-  }
-}
-
-/**
- * Pure string transform: given the existing Podfile contents, returns the
- * Podfile with the rich-push NotificationService target block appended at the
- * end. If the plugin already owns a block, it is replaced so provider and
- * linkage changes are reflected on incremental prebuilds.
- */
-export function appendNotificationTargetToPodfile(
-  podfileContent: string,
-  iosPath: string,
-  isFcmPushProvider: boolean,
-  useFrameworks: CustomerIOPluginOptionsIOS['useFrameworks'],
-): string {
-  const snippetToAppend = `
-${NOTIFICATION_BLOCK_START}
-target 'NotificationService' do
-  ${extensionUseFrameworksLine(useFrameworks)}
-  pod 'customerio-reactnative-richpush/${isFcmPushProvider ? 'fcm' : 'apn'}', :path => '${getRelativePathToRNSDK(iosPath)}'
-end
-${NOTIFICATION_BLOCK_END}
-`.trim();
-
-  const replaced = replaceManagedBlock(
-    podfileContent,
-    NOTIFICATION_BLOCK_START,
-    NOTIFICATION_BLOCK_END,
-    snippetToAppend
-  );
-  if (replaced !== undefined) {
-    return replaced;
-  }
-
-  // Real Podfiles end with a trailing newline, so the appended block starts on
-  // a fresh line in practice.
-  return `${podfileContent}${snippetToAppend}`;
-}
-
-export async function injectCIONotificationPodfileCode(
-  iosPath: string,
-  useFrameworks: CustomerIOPluginOptionsIOS['useFrameworks'],
-  isFcmPushProvider: boolean
-) {
-  const filename = `${iosPath}/Podfile`;
-  const podfile = await FileManagement.read(filename);
-  const next = appendNotificationTargetToPodfile(
-    podfile,
-    iosPath,
-    isFcmPushProvider,
-    useFrameworks,
-  );
-  if (next !== podfile) {
-    await FileManagement.write(filename, next);
-  }
-}
-
-/**
- * Pods the generated widget extension links directly. A widget target does not inherit the host
- * app's pods, so it has to name them itself.
- *
- * Deliberately unversioned: CocoaPods resolves the whole Podfile at once, so these unify with the
- * version the host app already pulls through `customerio-reactnative`, and cannot drift from it.
- */
-const WIDGET_PODS = [
-  'CustomerIOLiveActivitiesTemplates',
-  'CustomerIOLiveActivitiesAttributes',
+export const LEGACY_NOTIFICATION_BLOCK_START = '# --- CustomerIO Notification START ---';
+const LEGACY_BLOCKS: ReadonlyArray<readonly [start: string, end: string]> = [
+  ['# --- CustomerIO Host App START ---', '# --- CustomerIO Host App END ---'],
+  [LEGACY_NOTIFICATION_BLOCK_START, '# --- CustomerIO Notification END ---'],
+  ['# --- CustomerIO Live Activity START ---', '# --- CustomerIO Live Activity END ---'],
 ];
 
+/** The managed block of Podfile globals. */
+function buildModuleSwitchesBlock(switches: CioModuleSwitches): string {
+  return [
+    SWITCHES_BLOCK_START,
+    '# Read by the customerio-reactnative podspec to choose the Customer.io iOS modules it links.',
+    `${PUSH_PROVIDER_GLOBAL} = ${switches.pushProvider ? `'${switches.pushProvider}'` : 'nil'}`,
+    `$customerio_location_enabled = ${switches.locationEnabled || switches.geofenceEnabled}`,
+    `$customerio_geofence_enabled = ${switches.geofenceEnabled}`,
+    `$customerio_live_activities_enabled = ${switches.liveActivitiesEnabled}`,
+    SWITCHES_BLOCK_END,
+  ].join('\n');
+}
+
 /**
- * Pure string transform: given the existing Podfile contents, returns the Podfile with the Live
- * Activity widget target block appended at the end. The widget links the Customer.io iOS SDK's Live
- * Activity template + attributes pods (published to CocoaPods on release). If the plugin already
- * owns a block, it is replaced so linkage changes are reflected on incremental prebuilds. Exported
- * for tests.
+ * Pure string transform for the whole Customer.io part of the Podfile: removes the blocks earlier
+ * plugin versions wrote, and writes the module switches as top-level globals ahead of the targets.
+ *
+ * The globals must be set before CocoaPods evaluates the customerio-reactnative podspec, so they go
+ * before `prepare_react_native_project!` (falling back to the first target, then the top of the
+ * file). An existing switches block is replaced where it is. Running it twice gives the same file.
  */
-export function appendLiveActivityWidgetTargetToPodfile(
+export function applyCioPodfileChanges(
   podfileContent: string,
-  useFrameworks: CustomerIOPluginOptionsIOS['useFrameworks'],
+  switches: CioModuleSwitches,
+  {
+    keepLegacyNotificationBlock = false,
+  }: {
+    /**
+     * Keep 4.x's NotificationService block: the extension's pod is the only record of which push
+     * module it needs until the extension links the Swift package instead.
+     */
+    keepLegacyNotificationBlock?: boolean;
+  } = {}
 ): string {
-  const snippetToAppend = `
-${LIVE_ACTIVITY_BLOCK_START}
-target '${CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME}' do
-  ${extensionUseFrameworksLine(useFrameworks)}
-${WIDGET_PODS.map((pod) => `  pod '${pod}'`).join('\n')}
-end
-${LIVE_ACTIVITY_BLOCK_END}
-`.trim();
-
-  const replaced = replaceManagedBlock(
-    podfileContent,
-    LIVE_ACTIVITY_BLOCK_START,
-    LIVE_ACTIVITY_BLOCK_END,
-    snippetToAppend
+  const withoutLegacy = LEGACY_BLOCKS.filter(
+    ([start]) => !(keepLegacyNotificationBlock && start === LEGACY_NOTIFICATION_BLOCK_START)
+  ).reduce(
+    (contents, [start, end]) => removeManagedBlock(contents, start, end),
+    podfileContent
   );
-  if (replaced !== undefined) {
-    return replaced;
-  }
-
-  // Separate from any preceding CIO block (the notification block is appended trimmed, without a
-  // trailing newline) and leave a trailing newline so a following block starts on its own line.
-  const separator = podfileContent.endsWith('\n') ? '' : '\n';
-  return `${podfileContent}${separator}${snippetToAppend}\n`;
+  return upsertModuleSwitches(withoutLegacy, buildModuleSwitchesBlock(switches));
 }
 
-export async function injectCIOLiveActivityWidgetPodfileCode(
-  iosPath: string,
-  useFrameworks: CustomerIOPluginOptionsIOS['useFrameworks'],
-) {
-  const filename = `${iosPath}/Podfile`;
-  const podfile = await FileManagement.read(filename);
-  const next = appendLiveActivityWidgetTargetToPodfile(podfile, useFrameworks);
-  if (next !== podfile) {
-    await FileManagement.write(filename, next);
+function upsertModuleSwitches(contents: string, block: string): string {
+  const start = contents.indexOf(SWITCHES_BLOCK_START);
+  if (start >= 0) {
+    const endMarker = contents.indexOf(SWITCHES_BLOCK_END, start);
+    if (endMarker < 0) {
+      logger.warn(
+        `Found ${SWITCHES_BLOCK_START} without ${SWITCHES_BLOCK_END}; Customer.io left the Podfile unchanged`
+      );
+      return contents;
+    }
+    const end = endMarker + SWITCHES_BLOCK_END.length;
+    return `${contents.slice(0, start)}${block}${contents.slice(end)}`;
   }
+
+  const anchors = [/^prepare_react_native_project!/m, /^target\s+['"]/m];
+  for (const anchor of anchors) {
+    const match = anchor.exec(contents);
+    if (match) {
+      return `${contents.slice(0, match.index)}${block}\n\n${contents.slice(match.index)}`;
+    }
+  }
+  return `${block}\n\n${contents}`;
 }
 
-function replaceManagedBlock(
-  contents: string,
-  startMarker: string,
-  endMarker: string,
-  replacement: string
-): string | undefined {
+// Every pod name an earlier plugin version wrote in its blocks, exactly. A pod an app added with a similar
+// name, or with a path that names Customer.io, is the app's.
+const GENERATED_POD_NAME =
+  /^(customerio-reactnative(\/(apn|fcm|fcm-core))?|customerio-reactnative-richpush\/(apn|fcm)|CustomerIOLiveActivities(Templates|Attributes))$/;
+// The quoted pod name a `pod` declaration starts with.
+const POD_DECLARATION = /^\s*pod[\s(]+(['"])([^'"]+)\1/;
+const declaresGeneratedPod = (line: string) => {
+  const declaration = POD_DECLARATION.exec(line);
+  return declaration !== null && GENERATED_POD_NAME.test(declaration[2]);
+};
+// The quoted strings in a line of code.
+const quotedStrings = (line: string) =>
+  [...line.matchAll(/'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"/g)].map((match) => match[1] ?? match[2]);
+// The rest of what 4.x wrote: an extension's `target ... do`, its `use_frameworks!` line and `end`.
+const GENERATED_LINE = /^\s*(target\s+['"][^'"]+['"]\s+do|use_frameworks!.*|end)\s*$/;
+
+// A line's code without its `# comment`. A `#` inside a quoted string, as in a path, is code.
+const code = (line: string) => {
+  let quote: string | undefined;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (quote) {
+      if (char === '\\') i++;
+      else if (char === quote) quote = undefined;
+    } else if (char === "'" || char === '"') {
+      quote = char;
+    } else if (char === '#') {
+      return line.slice(0, i).trimEnd();
+    }
+  }
+  return line.trimEnd();
+};
+
+// How many brackets a line of code leaves open, not counting any inside a quoted string.
+const openBrackets = (line: string) => {
+  const unquoted = line.replace(/'(\\.|[^'\\])*'|"(\\.|[^"\\])*"/g, '');
+  return (unquoted.match(/[([{]/g) ?? []).length - (unquoted.match(/[)\]}]/g) ?? []).length;
+};
+
+/**
+ * Lines of a block without its Customer.io `pod` declarations, each removed whole: a declaration
+ * continues onto the next line after a trailing comma or backslash, or while a bracket is open.
+ */
+function withoutCustomerIOPods(lines: string[]): string[] {
+  const kept: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!declaresGeneratedPod(lines[i])) {
+      kept.push(lines[i]);
+      continue;
+    }
+    let depth = 0;
+    for (;;) {
+      const line = code(lines[i]);
+      depth += openBrackets(line);
+      const continues = depth > 0 || /[,\\]$/.test(line);
+      if (!continues || i + 1 >= lines.length) break;
+      i++;
+    }
+  }
+  return kept;
+}
+
+function removeManagedBlock(contents: string, startMarker: string, endMarker: string): string {
   const start = contents.indexOf(startMarker);
   if (start < 0) {
-    return undefined;
+    return contents;
   }
 
   const endMarkerStart = contents.indexOf(endMarker, start + startMarker.length);
   if (endMarkerStart < 0) {
     logger.warn(
-      `Found ${startMarker} without ${endMarker}; Customer.io left the Podfile unchanged`
+      `Found ${startMarker} without ${endMarker}; Customer.io could not remove it. ` +
+        'Delete that block from ios/Podfile: Customer.io no longer installs pods there.'
     );
     return contents;
   }
 
-  const end = endMarkerStart + endMarker.length;
-  return `${contents.slice(0, start)}${replacement}${contents.slice(end)}`;
+  let end = endMarkerStart + endMarker.length;
+  if (contents[end] === '\n') {
+    end += 1;
+  }
+
+  // An extension block is a whole `target ... end`, so anything the app added to it keeps its target
+  // and `use_frameworks!` line. A block with nothing but what 4.x wrote goes entirely.
+  const kept = withoutCustomerIOPods(
+    contents.slice(start + startMarker.length, endMarkerStart).split('\n')
+  ).filter((line) => line.trim() !== '');
+  // A generated pod name still in the code, as in `richpush = '<name>'` then `pod richpush`, was edited into
+  // a shape this can't take apart safely.
+  const leftover = kept.find((line) => quotedStrings(code(line)).some((value) => GENERATED_POD_NAME.test(value)));
+  if (leftover !== undefined) {
+    throw new Error(
+      `ios/Podfile: the block marked ${startMarker} was edited, and Customer.io can't remove its ` +
+        `Customer.io pods safely (at "${leftover.trim()}"). Delete the Customer.io pod declarations ` +
+        'from that block, or the whole block, and run prebuild again: Customer.io no longer installs pods.'
+    );
+  }
+  if (kept.every((line) => GENERATED_LINE.test(line))) {
+    return `${contents.slice(0, start)}${contents.slice(end)}`;
+  }
+
+  logger.warn(
+    `Removed the Customer.io pods from the block marked ${startMarker} in ios/Podfile and kept the rest ` +
+      'of it, which is now yours to maintain.'
+  );
+  return `${contents.slice(0, start)}${kept.join('\n')}\n${contents.slice(end)}`;
 }

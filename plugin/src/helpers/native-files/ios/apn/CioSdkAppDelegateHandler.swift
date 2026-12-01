@@ -3,7 +3,7 @@ import UIKit
 import UserNotifications
 import CioMessagingPushAPN
 @_spi(Internal) import CioMessagingPush
-// Live Activities pods are only present when the feature is enabled in the plugin config.
+// Live Activities modules are only linked when the feature is enabled in the plugin config.
 #if canImport(CioLiveActivities)
 import CioDataPipelines
 import CioLiveActivities

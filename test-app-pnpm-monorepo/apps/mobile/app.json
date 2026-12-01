@@ -26,7 +26,6 @@
             "logLevel": "debug"
           },
           "ios": {
-            "useFrameworks": "static",
             "pushNotification": {
               "provider": "apn"
             }

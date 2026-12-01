@@ -45,7 +45,7 @@ function withCustomerIOPlugin(
 
   // Live Notifications needs the Swift AppDelegate to route a tapped activity's URL through the SDK
   // (see `withCIOIosSwift`), which the plugin only injects on Swift projects. Without that guard a
-  // pre-53 project would still get the widget target, the Info.plist key and the Podfile subspec,
+  // pre-53 project would still get the widget target, the Info.plist key and the Podfile switch,
   // then silently lose tap attribution and deep links.
   if (props.liveNotifications?.enabled && !isExpoVersion53OrHigher(config)) {
     throw new Error(

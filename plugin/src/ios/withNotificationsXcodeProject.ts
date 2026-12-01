@@ -1,5 +1,6 @@
 import type { ConfigPlugin, XcodeProject } from '@expo/config-plugins';
 import { withXcodeProject } from '@expo/config-plugins';
+import path from 'path';
 
 import { PLATFORM } from '../helpers/constants/common';
 import {
@@ -9,7 +10,10 @@ import {
 } from '../helpers/constants/ios';
 import { escapeForStringLiteral, resolveRegion } from '../helpers/utils/cdpApiKey';
 import { replaceCodeByRegex } from '../helpers/utils/codeInjection';
-import { injectCIONotificationPodfileCode } from '../helpers/utils/injectCIOPodfileCode';
+import {
+  addCustomerIOiOSProducts,
+  linkedSwiftPackageProducts,
+} from '../helpers/utils/xcodeSwiftPackages';
 import type { CustomerIOPluginOptionsIOS, RichPushConfig } from '../types/cio-types';
 import { logger } from '../utils/logger';
 import { getIosNativeFilesPath } from '../utils/plugin';
@@ -58,11 +62,16 @@ const addNotificationServiceExtension = async (
 
     if (options.pushNotification?.useRichPush === true) {
       await addRichPushXcodeProj(options, xcodeProject);
+    } else {
+      keepRetainedNseBuilding(options, xcodeProject);
     }
     return xcodeProject;
   } catch (error: unknown) {
-    logger.error(String(error));
-    return null;
+    // Fail the prebuild. The Podfile mod runs after this one and drops a 4.x project's extension pods,
+    // so carrying on would report success for an extension that can't compile, or none at all.
+    throw new Error(
+      `Adding the Customer.io Notification Service Extension failed: ${String(error)}`
+    );
   }
 };
 
@@ -71,7 +80,7 @@ export const withCioNotificationsXcodeProject: ConfigPlugin<
 > = (configOuter, props) => {
   return withXcodeProject(configOuter, async (config) => {
     const { modRequest, ios, version: bundleShortVersion } = config;
-    const { appleTeamId, iosDeploymentTarget, useFrameworks } = props;
+    const { appleTeamId, iosDeploymentTarget } = props;
 
     if (ios === undefined)
       throw new Error(
@@ -108,19 +117,14 @@ export const withCioNotificationsXcodeProject: ConfigPlugin<
       bundleVersion: buildNumber || DEFAULT_BUNDLE_VERSION,
       iosPath: platformProjectRoot,
       appName: projectName,
-      useFrameworks,
       iosDeploymentTarget,
     } satisfies CustomerIOPluginOptionsIOS;
 
-    const modifiedProjectFile = await addNotificationServiceExtension(
+    config.modResults = await addNotificationServiceExtension(
       options,
       config.modResults,
       isExpoVersion53OrHigher(configOuter),
     );
-
-    if (modifiedProjectFile) {
-      config.modResults = modifiedProjectFile;
-    }
 
     return config;
   });
@@ -157,6 +161,16 @@ export function migrateLegacyNseSwiftVersion(xcodeProject: XcodeProject): void {
 }
 
 /**
+ * The `xcode` library writes a new target's name quoted, and CocoaPods rewrites it unquoted, so a
+ * project prebuilt again before `pod install` has the quoted form.
+ */
+const hasNotificationServiceTarget = (xcodeProject: XcodeProject): boolean =>
+  Boolean(
+    xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME) ??
+      xcodeProject.pbxTargetByName(`"${CIO_NOTIFICATION_TARGET_NAME}"`)
+  );
+
+/**
  * Mutates the parsed XcodeProject to register the rich-push NotificationService
  * extension target: creates a PBXGroup for its files, registers the group under
  * the project's top-level group, adds the app_extension target, wires three
@@ -173,7 +187,7 @@ export function addNotificationServiceExtensionToXcodeProject(
   xcodeProject: XcodeProject,
   options: AddNseTargetToXcodeProjectOptions,
 ): XcodeProject {
-  if (xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME)) {
+  if (hasNotificationServiceTarget(xcodeProject)) {
     logger.warn(
       `${CIO_NOTIFICATION_TARGET_NAME} already exists in project. Skipping...`,
     );
@@ -260,6 +274,153 @@ export function addNotificationServiceExtensionToXcodeProject(
   return xcodeProject;
 }
 
+/**
+ * Links the push module the generated NotificationService.swift imports, as the Customer.io iOS SDK's
+ * Swift package at the installed SDK's version. A target an earlier plugin version created (with the
+ * customerio-reactnative-richpush pod) gains the package in place, keeping its sources and signing.
+ */
+const linkNseSwiftPackage = (
+  xcodeProject: XcodeProject,
+  iosPath: string,
+  isFcmProvider: boolean,
+) => {
+  addCustomerIOiOSProducts(xcodeProject, {
+    projectRoot: path.dirname(iosPath),
+    targetName: CIO_NOTIFICATION_TARGET_NAME,
+    products: [isFcmProvider ? 'MessagingPushFCM' : 'MessagingPushAPN'],
+  });
+};
+
+/**
+ * The push provider an existing extension was generated for, from the module its NotificationService.swift
+ * imports. Prebuild only creates the extension's files once, so a later provider change doesn't reach it.
+ */
+const existingNseProvider = (
+  iosPath: string,
+  xcodeProject: XcodeProject,
+): 'apn' | 'fcm' | undefined => {
+  const compiled = compiledSwiftSources(xcodeProject, iosPath, CIO_NOTIFICATION_TARGET_NAME);
+  const sources =
+    compiled.length > 0
+      ? compiled
+      : [`${iosPath}/${CIO_NOTIFICATION_TARGET_NAME}/NotificationService.swift`];
+  for (const sourcePath of sources.filter((source) => FileManagement.exists(source))) {
+    const source = FileManagement.readFile(sourcePath);
+    if (/^\s*import\s+CioMessagingPushFCM\b/m.test(source)) return 'fcm';
+    if (/^\s*import\s+CioMessagingPushAPN\b/m.test(source)) return 'apn';
+  }
+  // The source may be gone. Then the push module an earlier 5.x prebuild linked records it, and a 4.x
+  // project still has its extension's pod in the Podfile: this mod runs before the Podfile mod, which only
+  // drops that pod once the extension links the package.
+  const linked = linkedSwiftPackageProducts(xcodeProject, CIO_NOTIFICATION_TARGET_NAME) ?? [];
+  if (linked.includes('MessagingPushFCM')) return 'fcm';
+  if (linked.includes('MessagingPushAPN')) return 'apn';
+  return legacyNseProvider(`${iosPath}/Podfile`);
+};
+
+/**
+ * Paths of the Swift files a target compiles, wherever the app moved or renamed them, resolved through the
+ * project's groups the way Xcode resolves them.
+ */
+const compiledSwiftSources = (
+  xcodeProject: XcodeProject,
+  iosPath: string,
+  targetName: string,
+): string[] => {
+  // The `xcode` library types parsed pbxproj objects as `any`.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type PbxObject = Record<string, any>;
+  const objects: Record<string, PbxObject> = xcodeProject.hash.project.objects;
+  const entries = (isa: string): [string, PbxObject][] =>
+    Object.entries(objects[isa] ?? {}).filter(([key]) => !key.endsWith('_comment'));
+  const target = entries('PBXNativeTarget').find(
+    ([, candidate]) => unquote(candidate.name) === targetName,
+  )?.[1];
+  if (!target) {
+    return [];
+  }
+
+  const groups = { ...objects.PBXGroup, ...objects.PBXVariantGroup };
+  const parentOf = new Map<string, string>();
+  for (const [id, group] of [...entries('PBXGroup'), ...entries('PBXVariantGroup')]) {
+    for (const child of group.children ?? []) {
+      parentOf.set(child.value, id);
+    }
+  }
+  const pathOf = (id: string, entry: PbxObject): string => {
+    const segments: string[] = [];
+    let currentId: string | undefined = id;
+    let current: PbxObject | undefined = entry;
+    while (current) {
+      if (current.path) segments.unshift(unquote(current.path));
+      const tree = unquote(current.sourceTree);
+      if (tree === '<absolute>') return path.join(...segments);
+      if (tree !== '<group>') break;
+      currentId = currentId ? parentOf.get(currentId) : undefined;
+      current = currentId ? groups[currentId] : undefined;
+    }
+    return path.join(iosPath, ...segments);
+  };
+
+  return ((target.buildPhases ?? []) as { value: string }[])
+    .flatMap((phase) => objects.PBXSourcesBuildPhase?.[phase.value]?.files ?? [])
+    .map((file: { value: string }) => objects.PBXBuildFile?.[file.value]?.fileRef as string | undefined)
+    .filter((ref): ref is string => ref !== undefined && objects.PBXFileReference?.[ref] !== undefined)
+    .filter((ref) => unquote(objects.PBXFileReference[ref].path).endsWith('.swift'))
+    .map((ref) => pathOf(ref, objects.PBXFileReference[ref]));
+};
+
+const legacyNseProvider = (podfilePath: string): 'apn' | 'fcm' | undefined => {
+  if (!FileManagement.exists(podfilePath)) {
+    return undefined;
+  }
+  const match = FileManagement.readFile(podfilePath).match(
+    /^\s*pod[\s(]+['"]customerio-reactnative-richpush\/(apn|fcm)['"]/m
+  );
+  return match ? (match[1] as 'apn' | 'fcm') : undefined;
+};
+
+/**
+ * Links an extension an earlier prebuild generated to the push module its source imports, so it keeps
+ * building, and says when it no longer matches the config: after `useRichPush` is turned off, or after the
+ * provider changes. Only a clean prebuild removes or regenerates it; 4.x left its pods in place too.
+ */
+const linkExistingNse = (options: CustomerIOPluginOptionsIOS, xcodeProject: XcodeProject) => {
+  const configured = isFcmPushProvider(options) ? 'fcm' : 'apn';
+  const richPush = options.pushNotification?.useRichPush === true;
+  const provider = existingNseProvider(options.iosPath, xcodeProject) ?? (richPush ? configured : undefined);
+  if (!provider) {
+    logger.warn(
+      `ios.pushNotification.useRichPush is off, and Customer.io can't tell which push module the ` +
+        `${CIO_NOTIFICATION_TARGET_NAME} extension an earlier prebuild generated needs, so it isn't linked to ` +
+        'Customer.io and may not build. Run `npx expo prebuild --clean --platform ios` to remove it.'
+    );
+    return;
+  }
+  linkNseSwiftPackage(xcodeProject, options.iosPath, provider === 'fcm');
+
+  const reason = !richPush
+      ? 'ios.pushNotification.useRichPush is off'
+      : provider !== configured
+        ? `the push provider is now ${configured}, but the extension was generated for ${provider}`
+        : undefined;
+  if (reason) {
+    logger.warn(
+      `${reason}. The ${CIO_NOTIFICATION_TARGET_NAME} extension an earlier prebuild generated stays as it is and ` +
+        'linked to Customer.io. Run `npx expo prebuild --clean --platform ios` to regenerate it.'
+    );
+  }
+};
+
+const keepRetainedNseBuilding = (
+  options: CustomerIOPluginOptionsIOS,
+  xcodeProject: XcodeProject,
+) => {
+  if (hasNotificationServiceTarget(xcodeProject)) {
+    linkExistingNse(options, xcodeProject);
+  }
+};
+
 const addRichPushXcodeProj = async (
   options: CustomerIOPluginOptionsIOS,
   xcodeProject: XcodeProject,
@@ -271,22 +432,20 @@ const addRichPushXcodeProj = async (
     bundleVersion,
     iosPath,
     iosDeploymentTarget,
-    useFrameworks,
   } = options;
 
   const isFcmProvider = isFcmPushProvider(options);
   const appGroupId = options.pushNotification?.appGroupId;
 
-  await injectCIONotificationPodfileCode(iosPath, useFrameworks, isFcmProvider);
-
   // Skip the rest of the work if the NSE target is already in place. The pbxproj-mutating
   // helper has its own idempotency check, but bailing out here also avoids redundant file
   // copies and entitlements writes when prebuild re-runs against an already-prepared project.
-  if (xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME)) {
+  if (hasNotificationServiceTarget(xcodeProject)) {
     logger.warn(
       `${CIO_NOTIFICATION_TARGET_NAME} already exists in project. Skipping...`,
     );
     migrateLegacyNseSwiftVersion(xcodeProject);
+    linkExistingNse(options, xcodeProject);
     return;
   }
 
@@ -347,6 +506,7 @@ const addRichPushXcodeProj = async (
     iosDeploymentTarget,
     appGroupId,
   });
+  linkNseSwiftPackage(xcodeProject, iosPath, isFcmProvider);
 };
 
 /**

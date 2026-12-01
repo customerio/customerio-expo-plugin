@@ -68,37 +68,20 @@ jobs:
 
       - name: 'Phase A — pod install (flat)'
         working-directory: test-app-pnpm/ios
-        run: |
-          set -o pipefail
-          if ! pod install 2>&1 | tee "$RUNNER_TEMP/pod-install.log"; then
-            if grep -q "multiple dependencies with different sources" "$RUNNER_TEMP/pod-install.log"; then
-              echo "::error::pod install failed in test-app-pnpm/ios: pnpm Podfile :path divergence (the same pod resolved from different :path sources)"
-            fi
-            exit 1
-          fi
+        run: pod install
 
       - name: 'Phase A — set up test-app-pnpm-monorepo (workspace)'
         run: npm run setup-test-app-pnpm-monorepo
 
       - name: 'Phase A — pod install (monorepo)'
         working-directory: test-app-pnpm-monorepo/apps/mobile/ios
-        run: |
-          set -o pipefail
-          if ! pod install 2>&1 | tee "$RUNNER_TEMP/pod-install.log"; then
-            if grep -q "multiple dependencies with different sources" "$RUNNER_TEMP/pod-install.log"; then
-              echo "::error::pod install failed in test-app-pnpm-monorepo/apps/mobile/ios: pnpm Podfile :path divergence (the same pod resolved from different :path sources)"
-            fi
-            exit 1
-          fi
+        run: pod install
 
-      - name: 'Phase A — verify Podfile :path values and expoVersion attribution'
+      - name: 'Phase A — verify Podfile switches and expoVersion attribution'
         run: npm run verify-pnpm-dev-apps
 
-      # Phase B — hoisted mode.
-      # Customers who can't wait for a release are advised to add a
-      # node-linker=hoisted .npmrc as a workaround. This phase exercises
-      # that workaround so a future change can't silently break the path
-      # we recommend customers take.
+      # Phase B — hoisted mode (node-linker=hoisted), the other pnpm layout
+      # customers use.
       - name: 'Phase B — wipe monorepo install and write hoisted .npmrc'
         run: |
           set -euo pipefail
@@ -121,14 +104,7 @@ jobs:
 
       - name: 'Phase B — pod install (monorepo, hoisted)'
         working-directory: test-app-pnpm-monorepo/apps/mobile/ios
-        run: |
-          set -o pipefail
-          if ! pod install 2>&1 | tee "$RUNNER_TEMP/pod-install.log"; then
-            if grep -q "multiple dependencies with different sources" "$RUNNER_TEMP/pod-install.log"; then
-              echo "::error::pod install failed in test-app-pnpm-monorepo/apps/mobile/ios: pnpm Podfile :path divergence (the same pod resolved from different :path sources)"
-            fi
-            exit 1
-          fi
+        run: pod install
 
-      - name: 'Phase B — verify Podfile :path values and expoVersion attribution under hoisted mode'
+      - name: 'Phase B — verify Podfile switches and expoVersion attribution under hoisted mode'
         run: npm run verify-pnpm-dev-apps

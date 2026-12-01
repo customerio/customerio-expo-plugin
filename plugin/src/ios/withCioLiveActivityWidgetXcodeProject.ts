@@ -8,13 +8,13 @@ import {
 } from '../helpers/constants/ios';
 import { replaceCodeByRegex } from '../helpers/utils/codeInjection';
 import { FileManagement } from '../helpers/utils/fileManagement';
-import { injectCIOLiveActivityWidgetPodfileCode } from '../helpers/utils/injectCIOPodfileCode';
 import {
   installCustomLiveActivityWidget,
   resolveCustomLiveActivityWidget,
   type ResolvedCustomWidget,
 } from '../helpers/utils/liveNotificationCustomWidget';
 import { installIosLiveNotificationLogo } from '../helpers/utils/liveNotificationLogo';
+import { addCustomerIOiOSProducts } from '../helpers/utils/xcodeSwiftPackages';
 import {
   generateWidgetBundleSwift,
   resolveLiveNotificationTypes,
@@ -57,6 +57,9 @@ const widgetGroupFiles = (
   ...resourceFiles,
 ];
 
+// The Customer.io iOS SDK products the generated widget bundle imports.
+const WIDGET_SWIFT_PACKAGE_PRODUCTS = ['LiveActivities_Attributes', 'LiveActivities_Templates'];
+
 const TARGETED_DEVICE_FAMILY = `"1,2"`;
 // WidgetKit + SwiftUI + ActivityKit need Swift 5. The NSE target uses the same version so pods shared with the app resolve.
 const WIDGET_SWIFT_VERSION = '5.0';
@@ -74,17 +77,17 @@ export type AddLiveActivityWidgetTargetOptions = {
 /**
  * Injects a WidgetKit app-extension target that renders the Customer.io built-in Live Activity
  * templates, plus the app's own SwiftUI when `liveNotifications.customWidget` names some. Clones the
- * NotificationServiceExtension injection pattern: copies the widget template files, appends the
- * widget Podfile target block, and registers the target/group/build-phases in the parsed Xcode
- * project.
+ * NotificationServiceExtension injection pattern: copies the widget template files, registers the
+ * target/group/build-phases in the parsed Xcode project, and links the Customer.io iOS SDK's Live
+ * Activity products to it as a Swift package.
  *
- * Only the *contents* of the widget directory are re-synced once the target exists — see
- * {@link addLiveActivityWidget}.
+ * Only the *contents* of the widget directory and the Swift package link are re-synced once the
+ * target exists — see {@link addLiveActivityWidget}.
  */
 export const withCioLiveActivityWidgetXcodeProject: ConfigPlugin<{
   /**
    * Optional: an app can enable Live Notifications without declaring an `ios` block at all, and only
-   * the optional `appleTeamId`/`useFrameworks` are read from it. Everything else the target needs
+   * the optional `appleTeamId` is read from it. Everything else the target needs
    * comes from the Expo config or from fixed defaults.
    */
   props?: CustomerIOPluginOptionsIOS;
@@ -99,7 +102,7 @@ export const withCioLiveActivityWidgetXcodeProject: ConfigPlugin<{
 }> = (configOuter, { props, liveNotifications, buildOptions }) => {
   return withXcodeProject(configOuter, async (config) => {
     const { modRequest, ios, version: bundleShortVersion } = config;
-    const { appleTeamId, useFrameworks } = props ?? {};
+    const { appleTeamId } = props ?? {};
     // Fixed at the ActivityKit floor. Custom SwiftUI needing newer APIs uses availability
     // annotations (`if #available(iOS 17, *)`), which work fine at this deployment target.
     const iosDeploymentTarget = DEFAULT_LIVE_ACTIVITY_DEPLOYMENT_TARGET;
@@ -136,7 +139,6 @@ export const withCioLiveActivityWidgetXcodeProject: ConfigPlugin<{
           bundleVersion: buildNumber || DEFAULT_BUNDLE_VERSION,
           appleTeamId,
           iosDeploymentTarget,
-          useFrameworks,
           liveNotifications,
           buildOptions,
           autoInitializes: liveNotifications !== undefined,
@@ -146,7 +148,7 @@ export const withCioLiveActivityWidgetXcodeProject: ConfigPlugin<{
       );
     } catch (error: unknown) {
       // Fail the prebuild rather than logging and carrying on. By the time this runs, other mods have
-      // already set `NSSupportsLiveActivities` and added the `liveactivities` pod subspec, so
+      // already set `NSSupportsLiveActivities` and turned on the Live Activities module, so
       // swallowing this leaves a project that advertises Live Activities support with no extension to
       // render them — an app that looks correctly configured and silently never shows an activity.
       // The two config errors above already throw; this makes runtime failures behave the same way.
@@ -193,7 +195,6 @@ type AddLiveActivityWidgetInternalOptions = {
   bundleVersion: string;
   appleTeamId?: string;
   iosDeploymentTarget: string;
-  useFrameworks?: CustomerIOPluginOptionsIOS['useFrameworks'];
   liveNotifications?: LiveNotificationsSDKConfig;
   buildOptions?: CustomerIOPluginLiveNotificationsOptions;
   /** True when the app initializes the SDK automatically (an SDK config is present). */
@@ -210,14 +211,16 @@ type AddLiveActivityWidgetInternalOptions = {
  * `expo prebuild --clean`. Contents are still rewritten (the generated bundle, the app's custom
  * SwiftUI, the branding asset) so the common case, iterating on a widget's SwiftUI, works without a
  * clean prebuild.
+ *
+ * Either way the target links the Customer.io Live Activity products at the installed SDK's version.
+ * A target an earlier plugin version created (with Customer.io pods) gains the Swift package in place,
+ * keeping its sources, signing and build settings.
  */
 const addLiveActivityWidget = async (
   options: AddLiveActivityWidgetInternalOptions,
   xcodeProject: XcodeProject
 ) => {
-  const { iosPath, useFrameworks, iosDeploymentTarget } = options;
-
-  await injectCIOLiveActivityWidgetPodfileCode(iosPath, useFrameworks);
+  const { iosPath, iosDeploymentTarget } = options;
 
   const widgetPath = `${iosPath}/${CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME}`;
   const getTargetFile = (filename: string) => `${widgetPath}/${filename}`;
@@ -271,6 +274,7 @@ const addLiveActivityWidget = async (
     );
     writeWidgetSources();
     warnAboutUnregisteredSources(xcodeProject, customWidget);
+    linkWidgetSwiftPackage(xcodeProject, options.projectRoot);
     return;
   }
 
@@ -295,7 +299,16 @@ const addLiveActivityWidget = async (
     assetCatalogFilename: assetCatalogPath ? ASSET_CATALOG_FILENAME : undefined,
     customSourceFilenames,
   });
+  linkWidgetSwiftPackage(xcodeProject, options.projectRoot);
 };
+
+function linkWidgetSwiftPackage(xcodeProject: XcodeProject, projectRoot: string): void {
+  addCustomerIOiOSProducts(xcodeProject, {
+    projectRoot,
+    targetName: CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME,
+    products: WIDGET_SWIFT_PACKAGE_PRODUCTS,
+  });
+}
 
 /**
  * On a refresh-only run, a custom source file whose name isn't already in the project was added or

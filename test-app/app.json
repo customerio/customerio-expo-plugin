@@ -131,7 +131,6 @@
             }
           },
           "ios": {
-            "useFrameworks": "static",
             "pushNotification": {
               "provider": "apn",
               "useRichPush": true,

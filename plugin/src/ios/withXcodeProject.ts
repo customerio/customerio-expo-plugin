@@ -1,28 +1,27 @@
 import type { ConfigPlugin } from '@expo/config-plugins';
-import { withXcodeProject } from '@expo/config-plugins';
+import { withDangerousMod, withXcodeProject } from '@expo/config-plugins';
 import fs from 'fs';
 import path from 'path';
 
-import {
-  injectCIOPodfileCode,
-  type InjectCIOPodfileOptions,
-} from '../helpers/utils/injectCIOPodfileCode';
-import type { CustomerIOPluginOptionsIOS } from '../types/cio-types';
-import { isFcmPushProvider } from './utils';
-
-export type WithCioXcodeProjectOptions = {
-  /** Options for Podfile host app snippet (location subspec, etc.) */
-  podfileOptions?: InjectCIOPodfileOptions;
-};
-
-/** Props for the CIO Xcode project mod; push options are optional when only location is enabled. */
-export type WithCioXcodeProjectProps = Partial<CustomerIOPluginOptionsIOS> &
-  WithCioXcodeProjectOptions;
+import { logger } from '../utils/logger';
 
 const PUSH_HANDLER_FILENAME = 'CioSdkAppDelegateHandler.swift';
 
+// The same probe as tryResolveRNSDK: the app's own node_modules first, then a hoisted install.
+function hasReactNativeFirebase(projectRoot: string): boolean {
+  const manifest = '@react-native-firebase/app/package.json';
+  if (fs.existsSync(path.join(projectRoot, 'node_modules', manifest))) {
+    return true;
+  }
+  try {
+    return Boolean(require('resolve-from').silent(projectRoot, manifest));
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The generated push handler imports the selected push module. Removing that pod while leaving the
+ * The generated push handler imports the selected push module. Removing that module while leaving the
  * source in an incrementally generated project makes the host app fail to compile. Expo owns native
  * project regeneration, so require its clean path instead of trying to remove Xcode and host-source
  * state piecemeal.
@@ -56,20 +55,26 @@ export const withCioPushDisableGuard: ConfigPlugin = (config) => {
   });
 };
 
-export const withCioXcodeProject: ConfigPlugin<WithCioXcodeProjectProps> = (
-  config,
-  cioProps
-) => {
-  return withXcodeProject(config, async (props) => {
-    const iosPath = props.modRequest.platformProjectRoot;
-    const podfileOptions = cioProps?.podfileOptions;
-
-    await injectCIOPodfileCode(
-      iosPath,
-      isFcmPushProvider(cioProps as CustomerIOPluginOptionsIOS | undefined),
-      podfileOptions
-    );
-
-    return props;
-  });
+/**
+ * The fcm provider without `useFirebaseFromApp` has customerio-reactnative add the FirebaseMessaging pod.
+ * React Native Firebase on CocoaPods shares it, but its default Swift Package Manager mode gives the app a
+ * second copy of Firebase, which fails the build. Which mode it uses isn't known at prebuild, so this says
+ * what each needs, once per prebuild.
+ */
+export const withReactNativeFirebaseWarning: ConfigPlugin = (config) => {
+  return withDangerousMod(config, [
+    'ios',
+    (modConfig) => {
+      if (hasReactNativeFirebase(modConfig.modRequest.projectRoot)) {
+        logger.warn(
+          'React Native Firebase is installed. In its Swift Package Manager mode (the default from 26.1, the ' +
+            'only mode from 27), set ios.pushNotification.useFirebaseFromApp to true, add ' +
+            '@react-native-firebase/messaging, and use dynamic frameworks (expo-build-properties ios.useFrameworks): ' +
+            'otherwise customerio-reactnative adds a second copy of Firebase and the iOS build fails. With React ' +
+            'Native Firebase on CocoaPods (its ios.disableSPM option), leave useFirebaseFromApp unset.'
+        );
+      }
+      return modConfig;
+    },
+  ]);
 };

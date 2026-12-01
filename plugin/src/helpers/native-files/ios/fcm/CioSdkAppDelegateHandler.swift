@@ -1,14 +1,13 @@
 import Foundation
 import CioMessagingPushFCM
-// Live Activities pods are only present when the feature is enabled in the plugin config.
+// Live Activities modules are only linked when the feature is enabled in the plugin config.
 #if canImport(CioLiveActivities)
 import CioDataPipelines
 import CioLiveActivities
 #endif
 import CioFirebaseWrapper
 @_spi(Internal) import CioMessagingPush
-import FirebaseCore
-import FirebaseMessaging
+{{FIREBASE_CORE_IMPORT}}import FirebaseMessaging
 import UserNotifications
 import UIKit
 #if canImport(EXNotifications)
@@ -48,9 +47,7 @@ public class CioSdkAppDelegateHandler: NSObject {
       }
     #endif
 
-    if (FirebaseApp.app() == nil) {
-      FirebaseApp.configure()
-    }
+    {{CONFIGURE_FIREBASE}}
 
     MessagingPush.appDelegateIntegratedExplicitly = true
 
