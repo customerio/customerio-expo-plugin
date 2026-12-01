@@ -86,7 +86,7 @@ options, apart from `ios.useFrameworks` (below).
 This is the default Expo setup: EAS Build runs prebuild for you.
 
 ```bash
-npm install customerio-expo-plugin@5.0.1 customerio-reactnative@~8.0.0
+npm install customerio-expo-plugin@5.0.2 customerio-reactnative@~8.0.1
 ```
 
 Build as usual. To build locally, regenerate the iOS project first:
@@ -103,7 +103,7 @@ during the build. Run it on your machine and commit the result.
 1. Update the packages:
 
    ```bash
-   npm install customerio-expo-plugin@5.0.1 customerio-reactnative@~8.0.0
+   npm install customerio-expo-plugin@5.0.2 customerio-reactnative@~8.0.1
    ```
 
 2. Update the iOS project in place, keeping your own changes to it. On Expo SDK 57 and later:
@@ -149,8 +149,8 @@ during the build. Run it on your machine and commit the result.
 
 ### Every later customerio-reactnative update
 
-From plugin 5.0.1, a customerio-reactnative patch release installs on its own. Plugin 5.0.1 accepts
-any 8.0.x:
+From plugin 5.0.1, a customerio-reactnative patch release installs on its own. Plugins 5.0.1 and 5.0.2
+accept any 8.0.x:
 
 ```bash
 npm install customerio-reactnative@~8.0.0
@@ -165,7 +165,9 @@ with `ERESOLVE`.
 
 When the new customerio-reactnative moves to another customerio-ios version of the same major, running
 `pod install` is enough: the extensions accept any version up to the next major, and resolve to the
-one the app's pod asks for. Build once, then commit the updated Podfile.lock and `Package.resolved`.
+one the app's pod asks for. Build once, then commit the updated Podfile.lock and `Package.resolved`. A CI
+build with `-onlyUsePackageVersionsFromResolvedFile` or `-disableAutomaticPackageResolution` fails while
+`Package.resolved` still has the old version.
 
 When it moves to a new customerio-ios major, repeat steps 2 to 6 so the extensions accept it. Until
 you do, Xcode can't resolve the Swift packages, because the pod and the extensions ask for versions
