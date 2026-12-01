@@ -1,3 +1,13 @@
+## [5.0.0](https://github.com/customerio/customerio-expo-plugin/compare/4.6.0...5.0.0) (2026-12-01)
+
+### ⚠ BREAKING CHANGES
+
+* install the native iOS SDK from its Swift package, without Customer.io pods (#457)
+
+### Features
+
+* install the native iOS SDK from its Swift package, without Customer.io pods ([#457](https://github.com/customerio/customerio-expo-plugin/issues/457)) ([585834c](https://github.com/customerio/customerio-expo-plugin/commit/585834cbd430096a510dd3f4fc437fdfe2cd006b))
+
 ## [4.6.0](https://github.com/customerio/customerio-expo-plugin/compare/4.5.2...4.6.0) (2026-11-27)
 
 ### Features
