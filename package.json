@@ -16,6 +16,7 @@
   ],
   "exports": {
     "./app.plugin.js": "./plugin/app.plugin.js",
+    "./app.plugin": "./plugin/app.plugin.js",
     ".": "./plugin/lib/commonjs/index.js",
     "./postinstall": "./plugin/src/postInstallHelper.js"
   },
