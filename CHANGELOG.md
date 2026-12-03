@@ -1,3 +1,9 @@
+## [5.0.4](https://github.com/customerio/customerio-expo-plugin/compare/5.0.3...5.0.4) (2026-12-03)
+
+### Bug Fixes
+
+* run prebuild with no plugin options, and let expo install add the plugin on Expo SDK 58 ([#463](https://github.com/customerio/customerio-expo-plugin/issues/463)) ([5acf13f](https://github.com/customerio/customerio-expo-plugin/commit/5acf13f0ecbbe2bd1500f813cde53351da22b96f))
+
 ## [5.0.3](https://github.com/customerio/customerio-expo-plugin/compare/5.0.2...5.0.3) (2026-12-03)
 
 ### Bug Fixes

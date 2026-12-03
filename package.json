@@ -1,6 +1,6 @@
 {
   "name": "customerio-expo-plugin",
-  "version": "5.0.3",
+  "version": "5.0.4",
   "description": "Expo config plugin for the Customer IO React Native SDK",
   "main": "plugin/lib/commonjs/index",
   "module": "plugin/lib/module/index",
