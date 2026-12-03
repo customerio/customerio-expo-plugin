@@ -62,11 +62,12 @@ function execute() {
   logMessage(`📦 Copying plugin package: ${PLUGIN_TGZ_DEPENDENCY_NAME} to ${APP_ARTIFACTS_DIR_PATH}`);
   runCommand(`cp ${PLUGIN_TGZ_DEPENDENCY_NAME} ${APP_ARTIFACTS_DIR_PATH}`);
 
-  // customerio-reactnative comes from the plugin's own peer range. With a bare name, npm can install
-  // the registry's latest even when a new minor puts it outside that range, with only a warning, and a
-  // later `npm ci` in the app then fails.
-  const rnSdkPeerRange = require("../../package.json").peerDependencies[CUSTOMER_IO_REACT_NATIVE_SDK_NAME];
-  const RN_SDK_DEPENDENCY = `'${CUSTOMER_IO_REACT_NATIVE_SDK_NAME}@${rnSdkPeerRange}'`;
+  // customerio-reactnative is the version test-app pins, which the React Native SDK update workflow moves
+  // to each new release. A PR's builds then check the version that PR names, and every run of a commit
+  // checks the same one.
+  const rnSdkVersion = require("../../test-app/package.json").dependencies[CUSTOMER_IO_REACT_NATIVE_SDK_NAME];
+  // Quoted, so a range such as `>=8.1.0` reaches npm rather than the shell.
+  const RN_SDK_DEPENDENCY = `'${CUSTOMER_IO_REACT_NATIVE_SDK_NAME}@${rnSdkVersion}'`;
 
   // Define dependencies including the local plugin package
   const DEFAULT_DEPENDENCIES = [EXPO_BUILD_PROPERTIES_PLUGIN, PLUGIN_TGZ_DEPENDENCY, RN_SDK_DEPENDENCY];

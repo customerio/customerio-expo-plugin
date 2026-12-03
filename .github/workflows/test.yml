@@ -11,6 +11,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The jobs install customerio-reactnative and run its install scripts, on update PRs within a day of its release.
+permissions:
+  contents: read
+
 jobs:
   test-deploy:
     name: Test able to deploy to npm

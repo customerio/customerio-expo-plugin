@@ -10,6 +10,8 @@ import customerio_reactnative
 class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
   let cioSdkHandler = CioSdkAppDelegateHandler()
 
+  let cioGeofenceHandler = CioGeofenceAppDelegateHandler()
+
   var window: UIWindow?
 
   var reactNativeDelegate: ExpoReactNativeFactoryDelegate?
@@ -19,6 +21,8 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
+    cioGeofenceHandler.application(application, didFinishLaunchingWithOptions: launchOptions)
+
     let delegate = ReactNativeDelegate()
     let factory = ExpoReactNativeFactory(delegate: delegate)
     delegate.dependencyProvider = RCTAppDependencyProvider()

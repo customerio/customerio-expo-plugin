@@ -37,7 +37,7 @@ Dependencies are installed by this script (`create-expo-app` runs with `--no-ins
 
 ### 2. `compatibility:setup-test-app`
 
-Sets up the test app by installing dependencies, copying Google services files, and updating `app.json` with necessary configurations like app package and bundle id.
+Sets up the test app by installing dependencies, copying Google services files, and updating `app.json` with necessary configurations like app package and bundle id. It installs the plugin built from this checkout and the `customerio-reactnative` version that `test-app/package.json` pins.
 
 #### Usage
 
@@ -63,7 +63,7 @@ npm run compatibility:configure-plugin -- --app-path=<path-to-app>
 | - | - | - | - |
 | `--app-path` | Path to the test app directory | - | ✅ |
 | `--ios-push-provider` | iOS push notification provider (`fcm` or `apn`) | None | ❌ |
-| `--add-default-config` | Adds basic default configurations for Customer.io plugin to `app.json` | `false` | ❌ |
+| `--add-default-config` | Adds a default Customer.io plugin configuration to `app.json`: push with rich push, and every optional module (location, geofence, Live Notifications, in-app) turned on | `false` | ❌ |
 | `--ios-use-frameworks` | Framework usage for iOS (`static` for `fcm`, `none` otherwise) | Auto determined based on `--ios-push-provider` | ❌ |
 
 ### 4. `compatibility:validate-plugin`

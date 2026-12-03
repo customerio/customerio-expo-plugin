@@ -12,8 +12,8 @@ options, apart from `ios.useFrameworks` (below).
   customerio-reactnative 7.4.0 with plugin 4.6.0 ships customerio-ios 5.3.1.
   Prebuild stops with a message if an older customerio-reactnative is installed. Each plugin release
   names the customerio-reactnative versions it works with as its peer dependency. Plugin 5.0.0 works
-  with 8.0.0 only. From 5.0.1, each plugin release works with one customerio-reactnative minor version
-  and its patch releases: plugin 5.0.1 with 8.0.x (`~8.0.0`).
+  with 8.0.0 only, and 5.0.1 and 5.0.2 with 8.0.x. From 5.0.3, the plugin works with every
+  customerio-reactnative 8 release (`^8.0.0`).
 - **No Customer.io pod is installed.** The plugin no longer writes pod lines. React Native's
   autolinking adds the customerio-reactnative pod, and that pod adds customerio-ios as a Swift package.
 - **Optional iOS modules and the push provider are Podfile switches.** The plugin writes this block at
@@ -86,7 +86,7 @@ options, apart from `ios.useFrameworks` (below).
 This is the default Expo setup: EAS Build runs prebuild for you.
 
 ```bash
-npm install customerio-expo-plugin@5.0.1 customerio-reactnative@~8.0.0
+npm install customerio-expo-plugin@5 customerio-reactnative@8
 ```
 
 Build as usual. To build locally, regenerate the iOS project first:
@@ -103,7 +103,7 @@ during the build. Run it on your machine and commit the result.
 1. Update the packages:
 
    ```bash
-   npm install customerio-expo-plugin@5.0.1 customerio-reactnative@~8.0.0
+   npm install customerio-expo-plugin@5 customerio-reactnative@8
    ```
 
 2. Update the iOS project in place, keeping your own changes to it. On Expo SDK 57 and later:
@@ -149,15 +149,14 @@ during the build. Run it on your machine and commit the result.
 
 ### Every later customerio-reactnative update
 
-From plugin 5.0.1, a customerio-reactnative patch release installs on its own. Plugin 5.0.1 accepts
-any 8.0.x:
+From plugin 5.0.3, a customerio-reactnative 8 release installs on its own, minor versions included:
 
 ```bash
-npm install customerio-reactnative@~8.0.0
+npm install customerio-reactnative@8
 ```
 
-A new customerio-reactnative minor or major version needs the plugin release that names it in its
-peer dependency. Update the two together: install the new customerio-expo-plugin with a
+A new customerio-reactnative major version needs the plugin release that names it in its peer
+dependency. Update the two together: install the new customerio-expo-plugin with a
 customerio-reactnative version from that range. Installing customerio-reactnative outside the
 plugin's range on its own leaves the app with an unmet peer dependency: npm warns `ERESOLVE
 overriding peer dependency`, and every later `npm install` and `npm ci`, including EAS Build's, stops
@@ -165,7 +164,9 @@ with `ERESOLVE`.
 
 When the new customerio-reactnative moves to another customerio-ios version of the same major, running
 `pod install` is enough: the extensions accept any version up to the next major, and resolve to the
-one the app's pod asks for. Build once, then commit the updated Podfile.lock and `Package.resolved`.
+one the app's pod asks for. Build once, then commit the updated Podfile.lock and `Package.resolved`. A CI
+build with `-onlyUsePackageVersionsFromResolvedFile` or `-disableAutomaticPackageResolution` fails while
+`Package.resolved` still has the old version.
 
 When it moves to a new customerio-ios major, repeat steps 2 to 6 so the extensions accept it. Until
 you do, Xcode can't resolve the Swift packages, because the pod and the extensions ask for versions

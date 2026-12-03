@@ -11,8 +11,8 @@ const appJson = require(path.join(testProjectPath, "app.json"));
 const plugin = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === "customerio-expo-plugin")[1];
 const push = plugin.ios?.pushNotification;
 const provider = push?.provider;
-// Which extensions exist follows the app's own plugin config: test-app has both, while the compatibility
-// workflows' default config has rich push and no Live Notifications.
+// Which extensions and modules exist follows the app's own plugin config. test-app and the compatibility
+// workflows' default config turn them all on.
 const richPush = push?.useRichPush === true;
 const liveActivities = isLiveNotificationsEnabled(plugin.liveNotifications, plugin.config);
 

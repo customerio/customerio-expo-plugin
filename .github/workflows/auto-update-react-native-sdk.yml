@@ -1,0 +1,176 @@
+name: Auto-update React Native SDK
+
+# Moves the test app to the newest customerio-reactnative release the plugin's peer range accepts, like
+# the React Native and Flutter repos' native SDK update workflows. The compatibility builds install the
+# version test-app pins, so the PR's checks build the plugin against the new release. The plugin itself
+# doesn't change, so merging it releases nothing. A new major needs a hand-written plugin release.
+on:
+  schedule:
+    # Daily at 9 AM UTC, like the React Native and Flutter update workflows.
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'customerio-reactnative version to update the test app to (optional, defaults to the newest the plugin accepts)'
+        required: false
+
+# A scheduled and a manual run at once would both pass the duplicate-PR check and open the same update.
+concurrency:
+  group: auto-update-react-native-sdk
+  cancel-in-progress: false
+
+jobs:
+  check-update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      current: ${{ steps.check.outputs.current }}
+      latest: ${{ steps.check.outputs.latest }}
+      needs_update: ${{ steps.check.outputs.needs_update }}
+      pr_title: ${{ steps.check.outputs.pr_title }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Check for a newer customerio-reactnative
+        id: check
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          CURRENT=$(node -p "require('./test-app/package.json').dependencies['customerio-reactnative']")
+          RANGE=$(node -p "require('./package.json').peerDependencies['customerio-reactnative']")
+          # Releases in the peer range, sorted by version so the last one is the newest. A range leaves out
+          # prereleases, which npm would reject against the plugin's peer anyway.
+          ACCEPTED=$(npm view "customerio-reactnative@$RANGE" version --json | jq -r 'if type == "array" then .[] else . end' | sort -V)
+          LATEST="${INPUT_VERSION:-$(tail -n 1 <<< "$ACCEPTED")}"
+
+          # The version ends up in the update job's scripts, which later hold a token that can write to main.
+          if ! grep -qxF -- "$LATEST" <<< "$ACCEPTED"; then
+            echo "::error::'$LATEST' isn't a customerio-reactnative release in the plugin's peer range ($RANGE)."
+            exit 1
+          fi
+
+          NEEDS_UPDATE=false
+          if [[ "$LATEST" != "$CURRENT" && "$(printf '%s\n' "$CURRENT" "$LATEST" | sort -V | tail -n 1)" == "$LATEST" ]]; then
+            NEEDS_UPDATE=true
+          fi
+
+          {
+            echo "current=$CURRENT"
+            echo "latest=$LATEST"
+            echo "needs_update=$NEEDS_UPDATE"
+            echo "pr_title=chore: update the test app to customerio-reactnative $LATEST"
+          } >> "$GITHUB_OUTPUT"
+          echo "customerio-reactnative: $CURRENT -> $LATEST (needs update: $NEEDS_UPDATE)"
+
+  update:
+    needs: check-update
+    if: needs.check-update.outputs.needs_update == 'true'
+    runs-on: ubuntu-latest
+    # GITHUB_TOKEN opens the PR. The pushes use the GitHub App token, which can also write to main, so no
+    # package code runs here: npm only rewrites the lockfile, with install scripts off. The PR's own CI
+    # runs the checks.
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Check for an existing PR
+        id: existing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TITLE: ${{ needs.check-update.outputs.pr_title }}
+        run: |
+          # Whole titles without the `type:` prefix, so a PR whose type was changed by hand still counts.
+          EXISTING_PR=$(gh pr list --base main --state open --limit 100 --json number,title | \
+            jq -r --arg title "$PR_TITLE" '
+              def subject: sub("^[a-z]+(\\([^)]*\\))?!?: *"; "");
+              .[] | select((.title | subject) == ($title | subject)) | .number' | head -1)
+          if [[ -n "$EXISTING_PR" ]]; then
+            echo "PR #$EXISTING_PR already updates the test app to this version."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update the test app
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          VERSION: ${{ needs.check-update.outputs.latest }}
+        working-directory: test-app
+        run: |
+          # The lockfile is regenerated, not edited: a new customerio-reactnative can change its own
+          # dependencies, and `npm ci` in scripts/setup-test-app.sh needs them all.
+          npm install "customerio-reactnative@$VERSION" --save-exact --package-lock-only --ignore-scripts --no-audit --no-fund
+          git diff --stat
+
+      - name: Commit the update
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          PR_TITLE: ${{ needs.check-update.outputs.pr_title }}
+        run: |
+          BRANCH_NAME="auto-update/react-native-sdk-$(date +%Y%m%d-%H%M%S)"
+          echo "BRANCH_NAME=$BRANCH_NAME" >> "$GITHUB_ENV"
+          git checkout -b "$BRANCH_NAME"
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add test-app/package.json test-app/package-lock.json
+          git commit -m "$PR_TITLE"
+
+      # The App can push but can't open PRs, so its token only pushes.
+      - name: Generate token
+        id: generate_token
+        if: steps.existing.outputs.skip != 'true'
+        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
+        with:
+          client-id: ${{ secrets.CIO_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CIO_APP_SECRET }}
+          permission-contents: write
+
+      - name: Push branch and open the PR
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          APP_TOKEN: ${{ steps.generate_token.outputs.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TITLE: ${{ needs.check-update.outputs.pr_title }}
+          CURRENT: ${{ needs.check-update.outputs.current }}
+          VERSION: ${{ needs.check-update.outputs.latest }}
+        run: |
+          # After setup-git, git pushes with whatever GH_TOKEN holds, so each push sets it to the App token.
+          gh auth setup-git
+          GH_TOKEN="$APP_TOKEN" git push origin "$BRANCH_NAME"
+
+          cat > "$RUNNER_TEMP/pr-body.md" <<EOF
+          Updates the test app from customerio-reactnative $CURRENT to $VERSION ([release notes](https://github.com/customerio/customerio-reactnative/releases/tag/$VERSION)).
+
+          The plugin's peer range already accepts $VERSION, so this releases nothing. This PR's checks build the plugin against it with every module on. If they fail, check whether the release changed something the plugin relies on: its bridge symbols, Podfile switches, gradle properties or native iOS pin.
+          EOF
+          gh pr create \
+            --title "$PR_TITLE" \
+            --body-file "$RUNNER_TEMP/pr-body.md" \
+            --base main \
+            --head "$BRANCH_NAME"
+
+          # The runs for a PR opened with GITHUB_TOKEN wait for someone to approve them. A push from the App
+          # is a `synchronize` event that runs the PR's checks without approval.
+          git commit --allow-empty -m "ci: run checks"
+          GH_TOKEN="$APP_TOKEN" git push origin "$BRANCH_NAME"
