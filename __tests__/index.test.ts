@@ -276,3 +276,18 @@ describe('withCustomerIOPlugin Expo SDK floor', () => {
     expect(mockWithCIOAndroid).not.toHaveBeenCalled();
   });
 });
+
+describe('withCustomerIOPlugin without options', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockWithExpoVersion.mockImplementation((c) => c);
+    mockWithCIOIos.mockImplementation((c) => c);
+    mockWithCIOAndroid.mockImplementation((c) => c as ExpoConfig);
+  });
+
+  it('sets up both platforms when the app config lists the plugin without options', () => {
+    expect(() => withCustomerIOPlugin(baseConfig)).not.toThrow();
+    expect(mockWithCIOIos).toHaveBeenCalled();
+    expect(mockWithCIOAndroid).toHaveBeenCalled();
+  });
+});
