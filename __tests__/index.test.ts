@@ -1,4 +1,5 @@
 import type { ExpoConfig } from '@expo/config-types';
+import { withPlugins, type ConfigPlugin } from '@expo/config-plugins';
 import withCustomerIOPlugin from '../plugin/src/index';
 import { isExpoVersionBelowMinimum } from '../plugin/src/ios/utils';
 import { withCIOIos } from '../plugin/src/ios/withCIOIos';
@@ -274,5 +275,40 @@ describe('withCustomerIOPlugin Expo SDK floor', () => {
     expect(mockWithExpoVersion).not.toHaveBeenCalled();
     expect(mockWithCIOIos).not.toHaveBeenCalled();
     expect(mockWithCIOAndroid).not.toHaveBeenCalled();
+  });
+});
+
+describe('withCustomerIOPlugin without options', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockIsBelowMinimum.mockReturnValue(false);
+    mockWithExpoVersion.mockImplementation((c) => c);
+    mockWithCIOIos.mockImplementation((c) => c);
+    mockWithCIOAndroid.mockImplementation((c) => c as ExpoConfig);
+  });
+
+  it('runs for a bare plugin entry, which Expo calls with no props', () => {
+    // `"plugins": ["customerio-expo-plugin"]` reaches the plugin through withPlugins with props undefined.
+    const config = { ...baseConfig, _internal: { projectRoot: '/app' } };
+    expect(() => withPlugins(config, [withCustomerIOPlugin as ConfigPlugin<any>])).not.toThrow();
+
+    expect(mockWithCIOIos).toHaveBeenCalledWith(
+      expect.anything(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined
+    );
+    expect(mockWithCIOAndroid).toHaveBeenCalledWith(
+      expect.anything(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined
+    );
   });
 });
