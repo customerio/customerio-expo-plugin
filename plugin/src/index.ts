@@ -19,7 +19,8 @@ export type { LocationTrackingMode, ModalPresentationAndroid, NativeSDKConfig };
 // Entry point for config plugin
 function withCustomerIOPlugin(
   config: ExpoConfig,
-  props: CustomerIOPluginOptions
+  // Expo passes no options for a bare "customerio-expo-plugin" entry, and app.json can leave out ios and android.
+  props: Partial<CustomerIOPluginOptions> = {}
 ) {
   // A secret key must never be built into the app or the notification service extension.
   assertNotSecretCdpApiKey(props.config?.cdpApiKey, 'config.cdpApiKey');
