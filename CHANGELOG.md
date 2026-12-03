@@ -1,3 +1,9 @@
+## [5.0.3](https://github.com/customerio/customerio-expo-plugin/compare/5.0.2...5.0.3) (2026-12-03)
+
+### Bug Fixes
+
+* accept customerio-reactnative minor releases ([#462](https://github.com/customerio/customerio-expo-plugin/issues/462)) ([b9b4c0c](https://github.com/customerio/customerio-expo-plugin/commit/b9b4c0ca807d8605299ae0145643bf696d1a1a9e))
+
 ## [5.0.2](https://github.com/customerio/customerio-expo-plugin/compare/5.0.1...5.0.2) (2026-12-01)
 
 ### Bug Fixes
