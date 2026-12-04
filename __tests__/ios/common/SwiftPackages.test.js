@@ -69,7 +69,9 @@ test("the extensions link the Customer.io products they import, once each", () =
     );
 });
 
-// customerio-reactnative's pod brings the Customer.io SDK, and FirebaseMessaging for `fcm`.
+// customerio-reactnative's pod brings the Customer.io SDK, and FirebaseMessaging for `fcm`. With useFirebaseFromApp,
+// the app's own Firebase setup can link Firebase into the app target: React Native Firebase links FirebaseCore.
 test("the plugin links no Swift package into the app target", () => {
-    expect(linkedProducts(testAppName())).toEqual([]);
+    const appFirebase = (product) => push?.useFirebaseFromApp === true && product.endsWith("@ https://github.com/firebase/firebase-ios-sdk.git");
+    expect(linkedProducts(testAppName()).filter((product) => !appFirebase(product))).toEqual([]);
 });

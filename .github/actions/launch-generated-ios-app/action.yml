@@ -28,6 +28,11 @@ inputs:
     description: Path for the sanitized build settings the resolver keeps for diagnosis.
     required: true
 
+outputs:
+  app-product-path:
+    description: Path to the simulator .app that was launched.
+    value: ${{ steps.resolve.outputs.app-product-path }}
+
 runs:
   using: composite
   steps:

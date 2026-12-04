@@ -23,6 +23,7 @@ const ADD_DEFAULT_CONFIG = isFlagEnabled("--add-default-config");
 const IOS_USE_FRAMEWORKS = getArgValue("--ios-use-frameworks", {
   default: IOS_PUSH_PROVIDER === "fcm" ? "static" : undefined,
 });
+const REACT_NATIVE_FIREBASE = isFlagEnabled("--react-native-firebase");
 const APP_JSON_FILE_PATH = path.join(APP_PATH, "app.json");
 
 const PLUGIN_ABBREVIATIONS = {
@@ -164,14 +165,25 @@ function execute() {
     }
   }
 
+  // React Native Firebase's config plugin needs Expo's ios.googleServicesFile, and copies the plist into the app itself.
+  if (REACT_NATIVE_FIREBASE) {
+    logMessage("🔧 Adding React Native Firebase...");
+    findOrAddPlugin(appJson.expo.plugins, "@react-native-firebase/app");
+    findOrAddPlugin(appJson.expo.plugins, "@react-native-firebase/messaging");
+    setNestedProperty(appJson, "expo.ios.googleServicesFile", IOS_GOOGLE_SERVICES_FILE_PATH);
+  }
+
   // Step 4: Handle iOS push provider and frameworks
-  if (IOS_PUSH_PROVIDER !== "fcm") {
+  // With Expo's ios.googleServicesFile set, the plugin's own copy is left off: the plugin warns that setting both can
+  // put two copies of the plist in the app's resources.
+  const pluginCopiesGoogleServicesFile = IOS_PUSH_PROVIDER === "fcm" && !appJson.expo.ios?.googleServicesFile;
+  if (!pluginCopiesGoogleServicesFile) {
     delete cioPluginConfig.ios?.pushNotification?.googleServicesFile;
   }
 
   if (IOS_PUSH_PROVIDER) {
     setNestedProperty(cioPluginConfig, "ios.pushNotification.provider", IOS_PUSH_PROVIDER);
-    if (IOS_PUSH_PROVIDER === "fcm") {
+    if (pluginCopiesGoogleServicesFile) {
       setNestedProperty(cioPluginConfig, "ios.pushNotification.googleServicesFile", IOS_GOOGLE_SERVICES_FILE_PATH);
     }
   } else {

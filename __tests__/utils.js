@@ -77,6 +77,16 @@ function isExpoVersionLatest() {
 }
 
 /**
+ * True when the test app's Customer.io plugin config sets ios.pushNotification.useFirebaseFromApp, so the app's own
+ * Firebase setup (React Native Firebase) supplies Firebase instead of the plugin.
+ */
+function usesFirebaseFromApp() {
+  const appJson = require(path.join(testAppPath(), 'app.json'));
+  const plugin = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'customerio-expo-plugin');
+  return plugin?.[1]?.ios?.pushNotification?.useFirebaseFromApp === true;
+}
+
+/**
  * Runs a config's iOS dangerous mods the way Expo does, with only the dangerous provider, so nothing
  * reads or writes a native project.
  */
@@ -102,5 +112,6 @@ module.exports = {
   isExpoVersion53OrHigher,
   isExpoVersionAtLeast,
   isExpoVersionLatest,
+  usesFirebaseFromApp,
   getFixturePath,
 };

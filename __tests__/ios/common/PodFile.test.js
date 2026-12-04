@@ -46,6 +46,14 @@ test("Plugin writes the module switches before the targets and adds no Customer.
     expect(content).not.toContain("# --- CustomerIO Live Activity START ---");
 });
 
+// The migration guide's check after upgrading a 4.x app in place: CocoaPods removed every Customer.io pod.
+const podfileLockPath = path.join(iosPath, "Podfile.lock");
+(fs.existsSync(podfileLockPath) ? test : test.skip)("Podfile.lock lists no Customer.io pods", async () => {
+    const lock = await fs.readFile(podfileLockPath, "utf8");
+    const customerIoPods = lock.split("\n").filter((line) => /^\s+- "?(CustomerIO|CioFirebaseWrapper|customerio-reactnative-richpush)/.test(line));
+    expect(customerIoPods).toEqual([]);
+});
+
 // customerio-reactnative's pod reads these switches and links the customerio-ios products they name. The push
 // handlers import Live Activities behind `canImport`, so a switch the pod stopped reading would still build and
 // leave the feature out. The Pods project exists after `pod install`, which a prebuild on Linux skips.
