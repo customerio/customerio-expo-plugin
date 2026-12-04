@@ -40,6 +40,15 @@ const linkedProducts = (targetName) => {
         });
 };
 
+/** `Product @ repository` for each Swift package product the target declares in its package product dependencies. */
+const productDependencies = (targetName) => {
+    const [, target] = entries("PBXNativeTarget").find(([, t]) => unquote(t.name) === targetName);
+    return (target.packageProductDependencies || []).map(({ value }) => {
+        const dependency = objects.XCSwiftPackageProductDependency[value];
+        return `${dependency.productName} @ ${unquote(objects.XCRemoteSwiftPackageReference[dependency.package].repositoryURL)}`;
+    });
+};
+
 const installedNativeVersion = () => {
     const pkg = require(require.resolve("customerio-reactnative/package.json", { paths: [testProjectPath] }));
     return pkg.cioNativeiOSSdkVersion.replace(/^=\s*/, "");
@@ -76,12 +85,13 @@ const firebase = "https://github.com/firebase/firebase-ios-sdk.git";
 const pluginOwnsFirebase = provider === "fcm" && push?.useFirebaseFromApp !== true;
 
 test("the plugin links only FirebaseMessaging into the app target, and only when it owns Firebase", () => {
-    const links = linkedProducts(testAppName());
-    if (pluginOwnsFirebase) {
-        expect(links).toEqual([`FirebaseMessaging @ ${firebase}`]);
-    } else {
-        const pluginLinks = links.filter((product) => !product.endsWith(`@ ${firebase}`) || product.startsWith("FirebaseMessaging "));
-        expect(pluginLinks).toEqual([]);
+    for (const products of [linkedProducts(testAppName()), productDependencies(testAppName())]) {
+        if (pluginOwnsFirebase) {
+            expect(products).toEqual([`FirebaseMessaging @ ${firebase}`]);
+        } else {
+            const pluginProducts = products.filter((product) => !product.endsWith(`@ ${firebase}`) || product.startsWith("FirebaseMessaging "));
+            expect(pluginProducts).toEqual([]);
+        }
     }
 });
 

@@ -37,9 +37,10 @@ Firebase: set `useFirebaseFromApp`, and supply FirebaseMessaging the same way as
 
   If you commit `ios/`, update it in place instead of `--clean` (steps 2 and 3 below), then run the `grep`.
 
-  If it prints anything, set `useFirebaseFromApp` and prebuild again, then add the FirebaseMessaging pod
-  with `expo-build-properties`. It stays on Firebase 12 next to those pods, and, like every Firebase pod,
-  needs `ios.useFrameworks` (`static` or `dynamic`):
+  If it prints anything, set `useFirebaseFromApp`, add the FirebaseMessaging pod with
+  `expo-build-properties`, then prebuild again (and run `pod install` if you commit `ios/`). The pod stays on
+  Firebase 12 next to those pods, and, like every Firebase pod, needs `ios.useFrameworks` (`static` or
+  `dynamic`):
 
   ```json
   ["expo-build-properties", { "ios": { "useFrameworks": "static", "extraPods": [{ "name": "FirebaseMessaging" }] } }]
@@ -54,9 +55,10 @@ nothing, the plugin owns Firebase: carry on below.
 - **FCM apps get FirebaseMessaging from Firebase's Swift package.** Prebuild adds
   `https://github.com/firebase/firebase-ios-sdk.git` to the app's Xcode project, up to the next major
   version from 13.0.0, and links its FirebaseMessaging product into the app target. A fresh package
-  resolve, as on every clean prebuild and EAS build, picks the newest Firebase 13 release. A project that
-  already references Firebase's package keeps its own version rule, and the plugin links FirebaseMessaging
-  from that reference.
+  resolve, as on every clean prebuild and EAS build, picks the newest Firebase 13 release. Each prebuild
+  sets that version rule again on the reference the plugin added, so move between Firebase 13 releases with
+  Update to Latest Package Versions rather than by editing the rule. A project that already had its own reference to
+  Firebase's package keeps its version rule, and the plugin links FirebaseMessaging from that reference.
 - **The Podfile switch is `fcm-core`.** The plugin writes `$customerio_push_provider = 'fcm-core'`,
   customerio-reactnative's FCM module without the FirebaseMessaging pod. It wrote `'fcm'` in 5.x.
 - **The Notification Service Extension still links no Firebase.** Its Customer.io push module doesn't
@@ -129,12 +131,13 @@ Versions, then commit `Package.resolved`.
 - **Xcode can't resolve firebase-ios-sdk**: Xcode is older than 26.2.
 - **Package resolution fails on two firebase-ios-sdk versions after turning on `useFirebaseFromApp` in a
   committed `ios/`**: React Native Firebase linked FirebaseCore from the package reference 6.0 added, so
-  prebuild kept that reference (and warned), and it still asks for Firebase 13. Change its version rule in
-  Xcode under Package Dependencies to the one React Native Firebase uses, or run
+  prebuild kept that reference (and warned), and it can still ask for Firebase 13. Change its version rule
+  in Xcode under Package Dependencies to the one React Native Firebase uses, or run
   `npx expo prebuild --clean --platform ios`.
-- **The app stops at launch with `CIO: MessagingPushFCM needs FirebaseMessaging, but it isn't linked into
-  the app`**: with `useFirebaseFromApp`, your app's Firebase setup has no FirebaseMessaging, as in 5.x. Add
-  it as described in the check above.
+- **`no such module 'FirebaseMessaging'` when building, or the app stops at launch with
+  `CIO: MessagingPushFCM needs FirebaseMessaging, but it isn't linked into the app`**: with
+  `useFirebaseFromApp`, your app's Firebase setup has no FirebaseMessaging, as in 5.x. Add it as described
+  in the check above.
 - **A CI build with `-onlyUsePackageVersionsFromResolvedFile` or `-disableAutomaticPackageResolution`
   fails**: `Package.resolved` doesn't list Firebase yet. Build once without the flag (step 5) and commit it.
 - **Going back to 5.x in a committed `ios/`**: run `npx expo prebuild --clean --platform ios` with 5.x, or

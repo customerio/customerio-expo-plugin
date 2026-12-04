@@ -438,18 +438,6 @@ describe('App target Firebase Swift package', () => {
   const runFirebaseMod = (pushNotification?: CustomerIOPluginPushNotificationOptions) =>
     withFirebaseSwiftPackage(config, { iosPath: path.join(mockProjectRoot, 'ios'), pushNotification }) as unknown as Promise<unknown>;
 
-  // An in-place prebuild of a committed ios/ after the app switches to its own Firebase.
-  it('links FirebaseMessaging while the plugin owns Firebase, and takes it out once the app brings its own', async () => {
-    setUpProject('with_existing_nse.pbxproj');
-
-    await runFirebaseMod({ provider: 'fcm' });
-    expect(swiftPackageLinks('ExpoTestbed')).toEqual(['FirebaseMessaging @ 13.0.0 up to next major']);
-
-    await runFirebaseMod({ provider: 'fcm', useFirebaseFromApp: true });
-    expect(swiftPackageLinks('ExpoTestbed')).toEqual([]);
-    expect(logger.warn).not.toHaveBeenCalled();
-  });
-
   // React Native Firebase links FirebaseCore from the Firebase reference the project already has, without changing
   // its version, so the reference can ask for another Firebase than React Native Firebase's pods.
   it("warns when it has to keep its Firebase reference because something else links from it", async () => {

@@ -288,17 +288,15 @@ const FIREBASE_IDS: PluginSwiftPackageIds = {
   products: { FirebaseMessaging: 'C10F12EB0000000000000002' },
 };
 
-// Expo names the app target after the project, but a committed ios/ can rename it. Then the project's only application
-// target is the app.
+// Expo names the app target after the project, but a committed ios/ can rename it, and another target can then carry
+// the project's name. So this looks among application targets only, and takes the only one when none has the name.
 function appTargetName(project: XcodeProject, projectName: string): string {
-  const objects: PbxObjects = project.hash.project.objects;
-  if (findNativeTarget(objects, projectName)) {
-    return projectName;
-  }
-  const apps = Object.entries(peek(objects, 'PBXNativeTarget')).filter(
-    ([key, target]) => isObjectEntry(key) && unquote(target.productType) === 'com.apple.product-type.application'
-  );
-  return apps.length === 1 ? unquote(apps[0][1].name) : projectName;
+  const apps = Object.entries(peek(project.hash.project.objects, 'PBXNativeTarget'))
+    .filter(
+      ([key, target]) => isObjectEntry(key) && unquote(target.productType) === 'com.apple.product-type.application'
+    )
+    .map(([, target]) => unquote(target.name));
+  return apps.includes(projectName) || apps.length !== 1 ? projectName : apps[0];
 }
 
 /**
@@ -320,8 +318,8 @@ export function addFirebaseMessaging(project: XcodeProject, projectName: string)
  * reference it added once nothing links from it. Firebase the app added itself stays.
  *
  * Returns the products that still link from the plugin's reference when this run took out the link but had to keep
- * the reference, as when React Native Firebase linked FirebaseCore from it. The reference then keeps the plugin's
- * requirement, which may not suit the app's own Firebase.
+ * the reference, as when React Native Firebase linked FirebaseCore from it. The reference keeps its requirement,
+ * which may not suit the app's own Firebase.
  */
 export function removePluginFirebaseMessaging(project: XcodeProject): string[] {
   const objects: PbxObjects = project.hash.project.objects;

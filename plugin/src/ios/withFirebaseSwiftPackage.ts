@@ -28,9 +28,9 @@ export const withFirebaseSwiftPackage: ConfigPlugin<CustomerIOPluginOptionsIOS |
     if (stillLinked.length > 0) {
       logger.warn(
         `Took FirebaseMessaging out of the app target, but kept the Firebase Swift package reference Customer.io ` +
-          `added, because something still links ${stillLinked.join(', ')} from it. It asks for Firebase up to the next ` +
-          `major version from 13.0.0. If React Native Firebase or your own Firebase setup needs another version, ` +
-          `change it in Xcode under Package Dependencies, or regenerate ios/ with npx expo prebuild --clean.`
+          `added, because something still links ${stillLinked.join(', ')} from it. If React Native Firebase or your ` +
+          `own Firebase setup needs another Firebase version than that reference asks for, change it in Xcode under ` +
+          `Package Dependencies, or regenerate ios/ with npx expo prebuild --clean.`
       );
     }
     return xcodeConfig;

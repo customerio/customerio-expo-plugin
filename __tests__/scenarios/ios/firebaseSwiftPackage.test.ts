@@ -74,17 +74,19 @@ describe('ios scenarios — Firebase Swift package on the app target', () => {
   });
 
   // A committed ios/ can rename the app target; Expo still names the project's folder and modRequest.projectName after
-  // the .xcodeproj.
+  // the .xcodeproj, and another target (a unit test target, say) can carry that name.
   it('links into the only app target when it is named differently from the project', () => {
     const project = load('with_existing_nse.pbxproj');
-    const [, appTarget] = section(project, 'PBXNativeTarget').find(([, t]) => t.name === 'ExpoTestbed')!;
-    appTarget.name = 'ClientApp';
+    const target = (name: string) =>
+      section(project, 'PBXNativeTarget').find(([, t]) => String(t.name).replace(/"/g, '') === name)![1];
+    target('ExpoTestbed').name = 'ClientApp';
+    target('NotificationService').name = 'ExpoTestbed';
 
     addFirebaseMessaging(project, 'ExpoTestbed');
 
-    expect(links(reparse(project), 'ClientApp')).toEqual([
-      `FirebaseMessaging @ ${FIREBASE} (upToNextMajorVersion 13.0.0)`,
-    ]);
+    const reread = reparse(project);
+    expect(links(reread, 'ClientApp')).toEqual([`FirebaseMessaging @ ${FIREBASE} (upToNextMajorVersion 13.0.0)`]);
+    expect(links(reread, 'ExpoTestbed')).toEqual([]);
   });
 
   // A committed project whose app already added Firebase's package chose its version.
