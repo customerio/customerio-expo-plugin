@@ -25,3 +25,18 @@ jobs:
     uses: ./.github/workflows/validate-plugin-compatibility-matrix.yml
     with:
       matrix: '[{"expo-version":58,"platform":"ios","runs-on":"xcode-27","xcode-version":"27.0","launch-ios-major":27,"ios-push-provider":"fcm","ios-archs":"arm64","upgrade-from":"4.6.0"},{"expo-version":"latest","platform":"ios","runs-on":"xcode-27","xcode-version":"27.0","launch-ios-major":27,"ios-push-provider":"fcm","ios-archs":"arm64","ios-use-frameworks":"dynamic","setup-args":"--dependencies=@react-native-firebase/app,@react-native-firebase/messaging","configure-args":"--react-native-firebase --cio-plugin.ios.pushNotification.useFirebaseFromApp=true"}]'
+
+  # Nobody watches the scheduled runs, so a failed or cancelled one posts to #mobile-deployments, the channel this
+  # repo's deploys post to. The action's own default is #squad-mobile-alerts. Manual and PR runs report on GitHub only.
+  notify-scheduled-failure:
+    name: Notify Slack of a scheduled failure
+    needs: run
+    if: always() && github.event_name == 'schedule' && (needs.run.result == 'failure' || needs.run.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: customerio/mobile-ci-tools/github-actions/slack-notify-scheduled-failure/v1@main
+        with:
+          slack_webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          label: Expo iOS upgrade and React Native Firebase setups
+          channel: '#mobile-deployments'
