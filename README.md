@@ -20,6 +20,8 @@ The plugin needs Expo SDK 53 or later, and stops prebuild with a message on olde
 
 You'll find our [complete SDK documentation at https://customer.io/docs/sdk/expo](https://customer.io/docs/sdk/expo/).
 
+Upgrading from 5.x? Version 6.0 gives iOS apps with FCM push Firebase 13, from Firebase's Swift package instead of the FirebaseMessaging pod. Apps that also get Firebase or Google libraries from pods, such as React Native Firebase or Google Sign-In, need `useFirebaseFromApp`. See [Migrating from 5.x to 6.0](docs/migrate-5-to-6.md).
+
 Upgrading from 4.x? Version 5.0 installs the Customer.io iOS SDK from its Swift package instead of CocoaPods pods. See [Migrating from 4.x to 5.0](docs/migrate-4-to-5.md), which has extra steps for apps that commit their `ios/` folder.
 
 ## Visual notification inbox accessibility labels

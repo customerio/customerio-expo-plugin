@@ -33,7 +33,9 @@ import {
   withCioLiveActivityWidgetXcodeProject,
 } from '../../plugin/src/ios/withCioLiveActivityWidgetXcodeProject';
 import { notificationServiceLacksPushModule } from '../../plugin/src/ios/withCioPodfile';
+import { withFirebaseSwiftPackage } from '../../plugin/src/ios/withFirebaseSwiftPackage';
 import { withCioNotificationsXcodeProject } from '../../plugin/src/ios/withNotificationsXcodeProject';
+import type { CustomerIOPluginPushNotificationOptions } from '../../plugin/src/types/cio-types';
 import { logger } from '../../plugin/src/utils/logger';
 import { getFixturePath } from '../utils';
 
@@ -428,5 +430,31 @@ describe('Podfile decision: keep the 4.x extension pod until the extension is li
     setUpProject('vanilla.pbxproj');
 
     expect(notificationServiceLacksPushModule(mockProject)).toBe(false);
+  });
+});
+
+describe('App target Firebase Swift package', () => {
+  const runFirebaseMod = (pushNotification?: CustomerIOPluginPushNotificationOptions) =>
+    withFirebaseSwiftPackage(config, { iosPath: path.join(mockProjectRoot, 'ios'), pushNotification }) as unknown as Promise<unknown>;
+
+  it('links FirebaseMessaging into the app target when the plugin owns Firebase', async () => {
+    setUpProject('with_existing_nse.pbxproj');
+
+    await runFirebaseMod({ provider: 'fcm' });
+
+    expect(swiftPackageLinks('ExpoTestbed')).toEqual(['FirebaseMessaging @ 13.0.0 up to next major']);
+  });
+
+  // In a project an earlier prebuild set up with plugin-owned FCM, as an in-place prebuild of a committed ios/ sees it.
+  it.each([
+    ['the app brings Firebase', { provider: 'fcm' as const, useFirebaseFromApp: true }],
+    ['the provider is apn', { provider: 'apn' as const }],
+  ])('links no Firebase when %s, and takes out the earlier link', async (_case, pushNotification) => {
+    setUpProject('with_existing_nse.pbxproj');
+    await runFirebaseMod({ provider: 'fcm' });
+
+    await runFirebaseMod(pushNotification);
+
+    expect(swiftPackageLinks('ExpoTestbed')).toEqual([]);
   });
 });

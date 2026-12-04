@@ -27,18 +27,17 @@ const project = ({ withReactNativeFirebase }: { withReactNativeFirebase: boolean
 const run = (projectRoot: string) =>
   runIosDangerousMods(withReactNativeFirebaseWarning({ name: 'Test', slug: 'test' } as ExpoConfig), projectRoot);
 
-describe('React Native Firebase with the fcm provider', () => {
+describe('React Native Firebase when the plugin owns Firebase', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('says to set useFirebaseFromApp when React Native Firebase is installed', async () => {
+  // Firebase's Swift package on the app target clashes with React Native Firebase's Firebase in either of its modes.
+  it('says to set useFirebaseFromApp when React Native Firebase is installed, whatever its mode', async () => {
     await run(project({ withReactNativeFirebase: true }));
 
     expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringMatching(
-        /useFirebaseFromApp to true, add @react-native-firebase\/messaging, and use dynamic frameworks.*CocoaPods.*leave useFirebaseFromApp unset/
-      )
-    );
+    const [message] = (logger.warn as jest.Mock).mock.calls[0];
+    expect(message).toMatch(/set ios\.pushNotification\.useFirebaseFromApp to true and add @react-native-firebase\/messaging/);
+    expect(message).not.toMatch(/leave useFirebaseFromApp unset/);
   });
 
   it('says nothing without React Native Firebase', async () => {

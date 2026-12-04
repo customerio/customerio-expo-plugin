@@ -12,7 +12,8 @@
     "plugin/app.plugin.js",
     "plugin/src",
     "plugin/lib/**/*",
-    "docs/migrate-4-to-5.md"
+    "docs/migrate-4-to-5.md",
+    "docs/migrate-5-to-6.md"
   ],
   "exports": {
     "./app.plugin.js": "./plugin/app.plugin.js",

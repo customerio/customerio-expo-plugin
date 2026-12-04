@@ -81,10 +81,14 @@ jest.mock('../../plugin/src/ios/withLiveActivityUrlRoutingWarning', () => ({
   withLiveActivityUrlRoutingWarning: (config: ExpoConfig) =>
     mockWithLiveActivityUrlRoutingWarning(config),
 }));
+jest.mock('../../plugin/src/ios/withFirebaseSwiftPackage', () => ({
+  withFirebaseSwiftPackage: (config: ExpoConfig) => config,
+}));
 jest.mock('../../plugin/src/ios/utils', () => ({
   isExpoVersion53OrHigher: jest.fn(() => true),
   isExpoVersion58OrHigher: jest.fn(() => false),
   isFcmPushProvider: jest.requireActual('../../plugin/src/ios/utils').isFcmPushProvider,
+  pluginOwnsFirebase: jest.requireActual('../../plugin/src/ios/utils').pluginOwnsFirebase,
 }));
 jest.mock('../../plugin/src/utils/logger', () => ({ logger: { warn: jest.fn() } }));
 
@@ -257,15 +261,15 @@ describe('withCIOIos', () => {
     });
   });
 
-  // As 4.x chose its customerio-reactnative subspec: the app links only the push module of the provider it
-  // picks, or none, and gets FirebaseMessaging from the pod unless it brings its own.
+  // The app links only the push module of the provider it picks, or none. FCM never gets the FirebaseMessaging
+  // pod: Firebase comes from its Swift package, which the plugin adds unless the app brings its own.
   describe('push provider switch', () => {
     const pushProvider = () => (mockWithCioPodfile.mock.calls[0][1] as { pushProvider?: string }).pushProvider;
 
     it.each([
       [{ provider: 'apn' as const }, 'apn'],
       [{}, 'apn'],
-      [{ provider: 'fcm' as const }, 'fcm'],
+      [{ provider: 'fcm' as const }, 'fcm-core'],
       [{ provider: 'fcm' as const, useFirebaseFromApp: true }, 'fcm-core'],
       [{ provider: 'apn' as const, useFirebaseFromApp: true }, 'apn'],
     ])('%j writes %s', (pushNotification, expected) => {
@@ -556,8 +560,8 @@ describe('React Native Firebase warning for the fcm provider', () => {
     jest.clearAllMocks();
   });
 
-  // customerio-reactnative adds FirebaseMessaging only for `fcm`.
-  it('checks for React Native Firebase when customerio-reactnative adds FirebaseMessaging', () => {
+  // The plugin adds Firebase's Swift package only for `fcm` without useFirebaseFromApp.
+  it('checks for React Native Firebase when the plugin adds Firebase', () => {
     withCIOIos(config, undefined, { iosPath: '/test/ios', pushNotification: { provider: 'fcm' } });
 
     expect(mockWithReactNativeFirebaseWarning).toHaveBeenCalledTimes(1);

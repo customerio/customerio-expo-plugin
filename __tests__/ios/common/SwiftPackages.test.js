@@ -69,9 +69,20 @@ test("the extensions link the Customer.io products they import, once each", () =
     );
 });
 
-// customerio-reactnative's pod brings the Customer.io SDK, and FirebaseMessaging for `fcm`. With useFirebaseFromApp,
-// the app's own Firebase setup can link Firebase into the app target: React Native Firebase links FirebaseCore.
-test("the plugin links no Swift package into the app target", () => {
-    const appFirebase = (product) => push?.useFirebaseFromApp === true && product.endsWith("@ https://github.com/firebase/firebase-ios-sdk.git");
-    expect(linkedProducts(testAppName()).filter((product) => !appFirebase(product))).toEqual([]);
+// customerio-reactnative's pod brings the Customer.io SDK. For FCM the plugin adds FirebaseMessaging from Firebase's
+// Swift package, unless the app brings its own Firebase (useFirebaseFromApp): then the app's own Firebase setup can
+// link Firebase into the app target, as React Native Firebase links FirebaseCore.
+const firebase = "https://github.com/firebase/firebase-ios-sdk.git";
+const pluginOwnsFirebase = provider === "fcm" && push?.useFirebaseFromApp !== true;
+
+test("the plugin links only FirebaseMessaging into the app target, and only when it owns Firebase", () => {
+    const appFirebase = (product) => push?.useFirebaseFromApp === true && product.endsWith(`@ ${firebase}`);
+    expect(linkedProducts(testAppName()).filter((product) => !appFirebase(product))).toEqual(
+        pluginOwnsFirebase ? [`FirebaseMessaging @ ${firebase}`] : []
+    );
+});
+
+(pluginOwnsFirebase ? test : test.skip)("Firebase's package is referenced up to the next major from 13.0.0", () => {
+    const references = entries("XCRemoteSwiftPackageReference").filter(([, r]) => unquote(r.repositoryURL) === firebase);
+    expect(references.map(([, r]) => r.requirement)).toEqual([{ kind: "upToNextMajorVersion", minimumVersion: "13.0.0" }]);
 });

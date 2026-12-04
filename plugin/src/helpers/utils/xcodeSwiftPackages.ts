@@ -2,7 +2,7 @@ import type { XcodeProject } from '@expo/config-plugins';
 import * as semver from 'semver';
 
 import { readCustomerIOiOSVersion } from '../../utils/resolveRNSDK';
-import { CUSTOMERIO_IOS_PACKAGE_URL } from '../constants/ios';
+import { CUSTOMERIO_IOS_PACKAGE_URL, FIREBASE_IOS_SDK_PACKAGE_URL } from '../constants/ios';
 
 /**
  * How Xcode should pick a version of a remote Swift package, as the `requirement` dictionary Xcode
@@ -16,11 +16,23 @@ export type RemoteSwiftPackage = {
   requirement: SwiftPackageRequirement;
 };
 
+/**
+ * Fixed object ids for a package reference and its product links, which mark them as the plugin's own. Xcode and
+ * CocoaPods keep object ids when they save a project, so a later prebuild can still tell them from the app's.
+ */
+export type PluginSwiftPackageIds = { reference: string; products: Record<string, string> };
+
 export type AddSwiftPackageProductsOptions = {
   targetName: string;
   swiftPackage: RemoteSwiftPackage;
   /** Library products of the package to link into the target's Frameworks phase. */
   products: string[];
+  /**
+   * Gives what this call creates these ids, so a later prebuild can take out exactly that. An existing reference
+   * then keeps its requirement: it may be the app's own, with the app's choice of version. Without ids, new
+   * objects get fresh ids and an existing reference moves to `swiftPackage.requirement`.
+   */
+  pluginIds?: PluginSwiftPackageIds;
 };
 
 // The `xcode` library types parsed pbxproj objects as `any`; these are its plain dictionaries.
@@ -82,7 +94,11 @@ export function linkedSwiftPackageProducts(
 const referenceComment = (url: string) =>
   `XCRemoteSwiftPackageReference "${packageDisplayName(url)}"`;
 
-function ensurePackageReference(project: XcodeProject, swiftPackage: RemoteSwiftPackage): string {
+function ensurePackageReference(
+  project: XcodeProject,
+  swiftPackage: RemoteSwiftPackage,
+  pluginIds: PluginSwiftPackageIds | undefined
+): string {
   const objects: PbxObjects = project.hash.project.objects;
   const references = section(objects, 'XCRemoteSwiftPackageReference');
   const wanted = normalizeRepositoryURL(swiftPackage.url);
@@ -90,9 +106,11 @@ function ensurePackageReference(project: XcodeProject, swiftPackage: RemoteSwift
   const existing = Object.keys(references).find(
     (key) => isObjectEntry(key) && normalizeRepositoryURL(references[key]?.repositoryURL) === wanted
   );
-  const uuid = existing ?? newUuid(project);
+  const uuid = existing ?? pluginIds?.reference ?? newUuid(project);
   if (existing) {
-    references[uuid].requirement = { ...swiftPackage.requirement };
+    if (!pluginIds) {
+      references[uuid].requirement = { ...swiftPackage.requirement };
+    }
   } else {
     references[uuid] = {
       isa: 'XCRemoteSwiftPackageReference',
@@ -142,12 +160,13 @@ function ensureFrameworksBuildPhase(project: XcodeProject, target: PbxObjects) {
  * this writes the raw objects. The `xcode` library reads and writes them unchanged.
  *
  * Safe to run on every prebuild. An existing reference to the same repository is reused, and its
- * version requirement replaced, so a changed pin updates the project in place. A product the target
- * already links is left alone, so nothing is linked twice. Nothing else on the target changes.
+ * version requirement replaced (unless `pluginIds` says it's the app's), so a changed pin updates the project in
+ * place. A product the target already links is left alone, so nothing is linked twice. Nothing else on the target
+ * changes.
  */
 export function addSwiftPackageProducts(
   project: XcodeProject,
-  { targetName, swiftPackage, products }: AddSwiftPackageProductsOptions
+  { targetName, swiftPackage, products, pluginIds }: AddSwiftPackageProductsOptions
 ): void {
   const objects: PbxObjects = project.hash.project.objects;
   const found = findNativeTarget(objects, targetName);
@@ -156,7 +175,7 @@ export function addSwiftPackageProducts(
   }
   const { target } = found;
 
-  const packageUuid = ensurePackageReference(project, swiftPackage);
+  const packageUuid = ensurePackageReference(project, swiftPackage, pluginIds);
   const references = section(objects, 'XCRemoteSwiftPackageReference');
   const dependencies = section(objects, 'XCSwiftPackageProductDependency');
   const buildFiles = section(objects, 'PBXBuildFile');
@@ -182,7 +201,7 @@ export function addSwiftPackageProducts(
       );
 
     if (!dependencyUuid) {
-      dependencyUuid = newUuid(project);
+      dependencyUuid = pluginIds?.products[product] ?? newUuid(project);
       dependencies[dependencyUuid] = {
         isa: 'XCSwiftPackageProductDependency',
         package: packageUuid,
@@ -206,6 +225,52 @@ export function addSwiftPackageProducts(
       buildFiles[`${buildFileUuid}_comment`] = `${product} in Frameworks`;
       frameworksPhase.files.push({ value: buildFileUuid, comment: `${product} in Frameworks` });
     }
+  }
+}
+
+/**
+ * Takes out the product links `addSwiftPackageProducts` created with these ids, from every target, and the
+ * reference with the id once nothing links from it. Whatever the app added itself stays.
+ */
+function removeSwiftPackageProducts(project: XcodeProject, pluginIds: PluginSwiftPackageIds): void {
+  const objects: PbxObjects = project.hash.project.objects;
+  const dependencies = peek(objects, 'XCSwiftPackageProductDependency');
+  const buildFiles = peek(objects, 'PBXBuildFile');
+  const removed: string[] = Object.values(pluginIds.products).filter((uuid) => dependencies[uuid] !== undefined);
+  const isRemoved = (entry: ListEntry) =>
+    removed.includes(entry.value) || removed.includes(buildFiles[entry.value]?.productRef);
+  // Reassigns a list only when it changes, so a run that removes nothing leaves the file as it was.
+  const withoutRemoved = (owner: PbxObjects, key: string) => {
+    if (owner[key]?.some(isRemoved)) {
+      owner[key] = owner[key].filter((entry: ListEntry) => !isRemoved(entry));
+    }
+  };
+
+  for (const phase of Object.values(peek(objects, 'PBXFrameworksBuildPhase'))) {
+    withoutRemoved(phase, 'files');
+  }
+  for (const target of Object.values(peek(objects, 'PBXNativeTarget'))) {
+    withoutRemoved(target, 'packageProductDependencies');
+  }
+  for (const key of Object.keys(buildFiles).filter((key) => removed.includes(buildFiles[key]?.productRef))) {
+    delete buildFiles[key];
+    delete buildFiles[`${key}_comment`];
+  }
+  for (const uuid of removed) {
+    delete dependencies[uuid];
+    delete dependencies[`${uuid}_comment`];
+  }
+
+  const references = peek(objects, 'XCRemoteSwiftPackageReference');
+  const referenceUuid = pluginIds.reference;
+  const stillUsed = Object.values(dependencies).some((dependency) => dependency?.package === referenceUuid);
+  if (references[referenceUuid] !== undefined && !stillUsed) {
+    delete references[referenceUuid];
+    delete references[`${referenceUuid}_comment`];
+    const rootProject = objects.PBXProject[project.hash.project.rootObject];
+    rootProject.packageReferences = (rootProject.packageReferences as ListEntry[]).filter(
+      (entry) => entry.value !== referenceUuid
+    );
   }
 }
 
@@ -249,4 +314,41 @@ export function addCustomerIOiOSProducts(
     },
     products,
   });
+}
+
+/**
+ * Up to the next major from 13.0.0, the first Firebase release that ships only as a Swift package. A fresh resolve,
+ * as after every clean prebuild, picks the newest 13.x, and the wide range still resolves next to anything else in
+ * the workspace that asks for Firebase 13. Firebase 14 waits for a plugin release: customerio-ios finds the
+ * Firebase methods it calls at runtime, so a major that changes them would only fail once the app runs.
+ */
+const FIREBASE_MESSAGING_REQUIREMENT: SwiftPackageRequirement = {
+  kind: 'upToNextMajorVersion',
+  minimumVersion: '13.0.0',
+};
+
+// The plugin's Firebase objects. With these ids the plugin keeps the version of a Firebase reference the app added
+// itself, and removes only its own link when the app stops letting the plugin own Firebase.
+const FIREBASE_IDS: PluginSwiftPackageIds = {
+  reference: 'C10F12EB0000000000000001',
+  products: { FirebaseMessaging: 'C10F12EB0000000000000002' },
+};
+
+/**
+ * Links FirebaseMessaging from Firebase's Swift package into the app target, for FCM when the plugin owns
+ * Firebase (the `fcm` provider without `useFirebaseFromApp`). customerio-reactnative's `fcm-core` links no
+ * Firebase, and customerio-ios finds this one at runtime.
+ */
+export function addFirebaseMessaging(project: XcodeProject, targetName: string): void {
+  addSwiftPackageProducts(project, {
+    targetName,
+    swiftPackage: { url: FIREBASE_IOS_SDK_PACKAGE_URL, requirement: FIREBASE_MESSAGING_REQUIREMENT },
+    products: ['FirebaseMessaging'],
+    pluginIds: FIREBASE_IDS,
+  });
+}
+
+/** Takes out the FirebaseMessaging link `addFirebaseMessaging` added, keeping any Firebase the app added itself. */
+export function removePluginFirebaseMessaging(project: XcodeProject): void {
+  removeSwiftPackageProducts(project, FIREBASE_IDS);
 }
