@@ -212,6 +212,10 @@ jobs:
             echo "::error::the upgrade regenerated ios/ instead of updating it in place"
             exit 1
           fi
+          if [[ ! -f "$APP_PATH/ios/Podfile.lock" ]]; then
+            echo "::error::$APP_PATH/ios/Podfile.lock is missing"
+            exit 1
+          fi
           if grep -E '^ +- "?(CustomerIO|CioFirebaseWrapper|customerio-reactnative-richpush)' "$APP_PATH/ios/Podfile.lock"; then
             echo "::error::Podfile.lock still lists the Customer.io pods above"
             exit 1
