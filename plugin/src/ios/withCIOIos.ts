@@ -21,6 +21,7 @@ import {
   isExpoVersion53OrHigher,
   isExpoVersion58OrHigher,
   isFcmPushProvider,
+  pluginOwnsFirebase,
 } from './utils';
 import { withAppDelegateModifications } from './withAppDelegateModifications';
 import { withCIOIosSwift } from './withCIOIosSwift';
@@ -30,6 +31,7 @@ import {
   withCioLiveActivityWidgetXcodeProject,
 } from './withCioLiveActivityWidgetXcodeProject';
 import { withFirebaseInstallationIdInfoPlist } from './withFirebaseInstallationIdInfoPlist';
+import { withFirebaseSwiftPackage } from './withFirebaseSwiftPackage';
 import { withGeofenceAppDelegate } from './withGeofenceAppDelegate';
 import { withGoogleServicesJsonFile } from './withGoogleServicesJsonFile';
 import { withLiveActivityInfoPlist } from './withLiveActivityInfoPlist';
@@ -70,14 +72,14 @@ export function withCIOIos(
   // The push provider, location, geofence and Live Notifications reach iOS as Podfile switches that
   // tell the customerio-reactnative podspec which Customer.io modules to link. Written on every
   // prebuild, with whatever is off set to false, so the Podfile states the app's choices explicitly.
-  const pushProvider = podfilePushProvider(platformConfig);
   config = withCioPodfile(config, {
     locationEnabled,
     geofenceEnabled,
     liveActivitiesEnabled: liveNotificationsEnabled,
-    pushProvider,
+    pushProvider: podfilePushProvider(platformConfig),
   });
-  if (pushProvider === 'fcm') {
+  config = withFirebaseSwiftPackage(config, platformConfig);
+  if (pluginOwnsFirebase(platformConfig)) {
     config = withReactNativeFirebaseWarning(config);
   }
 
@@ -227,21 +229,16 @@ export function withCIOIos(
 }
 
 /**
- * The push module the app links, as 4.x chose its customerio-reactnative subspec: `apn`, `fcm` (the pod
- * brings FirebaseMessaging), or `fcm-core` when the app brings its own Firebase (`useFirebaseFromApp`).
- * None without push, so the app links no push module.
+ * The push module the app links: `apn`, or `fcm-core` for FCM, which links no Firebase. None without push, so
+ * the app links no push module.
  */
 const podfilePushProvider = (
   platformConfig: CustomerIOPluginOptionsIOS | undefined
 ): CioPushProvider | undefined => {
-  const pushNotification = platformConfig?.pushNotification;
-  if (!pushNotification) {
+  if (!platformConfig?.pushNotification) {
     return undefined;
   }
-  if (!isFcmPushProvider(platformConfig)) {
-    return 'apn';
-  }
-  return pushNotification.useFirebaseFromApp === true ? 'fcm-core' : 'fcm';
+  return isFcmPushProvider(platformConfig) ? 'fcm-core' : 'apn';
 };
 
 /**  The basic purpose of this function is to centralize where we handle the deprecation

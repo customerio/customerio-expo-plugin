@@ -32,8 +32,11 @@ import {
   addLiveActivityWidgetToXcodeProject,
   withCioLiveActivityWidgetXcodeProject,
 } from '../../plugin/src/ios/withCioLiveActivityWidgetXcodeProject';
+import { addSwiftPackageProducts } from '../../plugin/src/helpers/utils/xcodeSwiftPackages';
 import { notificationServiceLacksPushModule } from '../../plugin/src/ios/withCioPodfile';
+import { withFirebaseSwiftPackage } from '../../plugin/src/ios/withFirebaseSwiftPackage';
 import { withCioNotificationsXcodeProject } from '../../plugin/src/ios/withNotificationsXcodeProject';
+import type { CustomerIOPluginPushNotificationOptions } from '../../plugin/src/types/cio-types';
 import { logger } from '../../plugin/src/utils/logger';
 import { getFixturePath } from '../utils';
 
@@ -428,5 +431,27 @@ describe('Podfile decision: keep the 4.x extension pod until the extension is li
     setUpProject('vanilla.pbxproj');
 
     expect(notificationServiceLacksPushModule(mockProject)).toBe(false);
+  });
+});
+
+describe('App target Firebase Swift package', () => {
+  const runFirebaseMod = (pushNotification?: CustomerIOPluginPushNotificationOptions) =>
+    withFirebaseSwiftPackage(config, { iosPath: path.join(mockProjectRoot, 'ios'), pushNotification }) as unknown as Promise<unknown>;
+
+  // React Native Firebase links FirebaseCore from the Firebase reference the project already has, without changing
+  // its version, so the reference can ask for another Firebase than React Native Firebase's pods.
+  it("warns when it has to keep its Firebase reference because something else links from it", async () => {
+    setUpProject('with_existing_nse.pbxproj');
+    await runFirebaseMod({ provider: 'fcm' });
+    addSwiftPackageProducts(mockProject, {
+      targetName: 'ExpoTestbed',
+      swiftPackage: { url: 'https://github.com/firebase/firebase-ios-sdk.git', requirement: { kind: 'upToNextMajorVersion', minimumVersion: '13.0.0' } },
+      products: ['FirebaseCore'],
+    });
+
+    await runFirebaseMod({ provider: 'fcm', useFirebaseFromApp: true });
+
+    expect(swiftPackageLinks('ExpoTestbed')).toEqual(['FirebaseCore @ 13.0.0 up to next major']);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/FirebaseCore.*Package Dependencies/s));
   });
 });

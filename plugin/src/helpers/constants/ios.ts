@@ -40,6 +40,11 @@ export const DEFAULT_LIVE_ACTIVITY_DEPLOYMENT_TARGET = '16.2';
 export const CUSTOMERIO_IOS_PACKAGE_URL =
   'https://github.com/customerio/customerio-ios.git';
 
+// Firebase's Swift package, the only way Firebase ships from 13.0. Spelled as Firebase's install guide and React
+// Native Firebase spell it.
+export const FIREBASE_IOS_SDK_PACKAGE_URL =
+  'https://github.com/firebase/firebase-ios-sdk.git';
+
 export const CIO_APPDELEGATEHEADER_IMPORT_SNIPPET = `#import <UserNotifications/UserNotifications.h>`;
 export const CIO_APPDELEGATEHEADER_USER_NOTIFICATION_CENTER_SNIPPET =
   'UNUserNotificationCenterDelegate';
@@ -142,8 +147,8 @@ export const CIO_REGISTER_PUSHNOTIFICATION_SNIPPET = `
     }
   }`;
 
-// How the FCM push handler gets Firebase configured. When customerio-reactnative adds Firebase (the
-// `fcm` provider), the app target links FirebaseCore and calls it directly.
+// How the FCM push handler gets Firebase configured. When the plugin adds Firebase's Swift package to the
+// app target, the app target links FirebaseCore (through FirebaseMessaging) and calls it directly.
 export const CIO_FIREBASE_CORE_IMPORT_SNIPPET = 'import FirebaseCore\n';
 export const CIO_CONFIGURE_FIREBASE_SNIPPET = `if (FirebaseApp.app() == nil) {
       FirebaseApp.configure()

@@ -96,7 +96,7 @@ describe('ios scenarios — applyCioPodfileChanges', () => {
     `);
   });
 
-  it.each(['apn', 'fcm', 'fcm-core'] as const)(
+  it.each(['apn', 'fcm-core'] as const)(
     'writes the push provider %s with the switches',
     (pushProvider) => {
       const next = applyCioPodfileChanges(expoPodfile, {

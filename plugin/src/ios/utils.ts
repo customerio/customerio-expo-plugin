@@ -211,6 +211,13 @@ export const isFcmPushProvider = (
   return iosOptions?.pushNotification?.provider === 'fcm';
 };
 
+/** FCM without `useFirebaseFromApp`: the plugin adds FirebaseMessaging, from Firebase's Swift package. */
+export const pluginOwnsFirebase = (
+  iosOptions?: CustomerIOPluginOptionsIOS
+): boolean =>
+  isFcmPushProvider(iosOptions) &&
+  iosOptions?.pushNotification?.useFirebaseFromApp !== true;
+
 // The app's Expo SDK major version, or null when the config has none. A prerelease counts as its SDK
 // (`53.0.0-preview.1` is 53), because Expo picks the native template by the SDK's major version.
 function expoSdkMajor(config: Pick<ExpoConfig, 'sdkVersion'>): number | null {

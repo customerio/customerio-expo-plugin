@@ -17,12 +17,8 @@ const geofence = plugin.geofence?.enabled === true;
 const location = plugin.location?.enabled === true || geofence;
 const liveActivities = isLiveNotificationsEnabled(plugin.liveNotifications, plugin.config);
 const push = plugin.ios?.pushNotification;
-// For FCM the pod adds FirebaseMessaging (`fcm`), unless the app brings its own (`fcm-core`).
-const provider = !push
-    ? "nil"
-    : push.provider !== "fcm"
-        ? "'apn'"
-        : push.useFirebaseFromApp === true ? "'fcm-core'" : "'fcm'";
+// FCM is always `fcm-core`, which links no Firebase: the app gets it from Firebase's Swift package.
+const provider = !push ? "nil" : push.provider === "fcm" ? "'fcm-core'" : "'apn'";
 
 test("Plugin writes the module switches before the targets and adds no Customer.io pods to the Podfile", async () => {
     const content = await fs.readFile(podFilePath, "utf8");
@@ -59,7 +55,7 @@ const podsProjectPath = path.join(iosPath, "Pods", "Pods.xcodeproj", "project.pb
     // LocationGeofence on the rows that turn geofence off) would pass.
     const modules = [
         { on: provider === "'apn'", products: ["MessagingPushAPN"] },
-        { on: provider === "'fcm'" || provider === "'fcm-core'", products: ["MessagingPushFCM", "CioFirebaseWrapper"] },
+        { on: provider === "'fcm-core'", products: ["MessagingPushFCM", "CioFirebaseWrapper"] },
         { on: location, products: ["Location"] },
         { on: geofence, products: ["LocationGeofence"] },
         { on: liveActivities, products: ["LiveActivities"] },
@@ -68,4 +64,13 @@ const podsProjectPath = path.join(iosPath, "Pods", "Pods.xcodeproj", "project.pb
 
     expect(linked).toEqual(expect.arrayContaining(productsOf(true)));
     expect(linked.filter((product) => productsOf(false).includes(product))).toEqual([]);
+});
+
+// Firebase stopped publishing pods at 12.19. When the plugin owns Firebase, the app gets it from Firebase's Swift
+// package instead, and a Firebase pod next to it would be a second copy.
+const podfileLockPath = path.join(iosPath, "Podfile.lock");
+const pluginOwnsFirebase = push?.provider === "fcm" && push.useFirebaseFromApp !== true;
+(fs.existsSync(podfileLockPath) && pluginOwnsFirebase ? test : test.skip)("CocoaPods installs no Firebase pod when the plugin owns Firebase", async () => {
+    const lock = await fs.readFile(podfileLockPath, "utf8");
+    expect(lock.split("\n").filter((line) => /^ {2}- "?Firebase/.test(line))).toEqual([]);
 });

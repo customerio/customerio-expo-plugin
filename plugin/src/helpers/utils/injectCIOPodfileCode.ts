@@ -15,10 +15,11 @@ export type CioModuleSwitches = {
 };
 
 /**
- * The podspec's providers, as 7.x's push subspecs: `apn`, `fcm` (FCM, and the pod adds FirebaseMessaging)
- * and `fcm-core` (FCM, using the app's own FirebaseMessaging, for `useFirebaseFromApp`).
+ * The podspec's providers the plugin writes, as 7.x's push subspecs: `apn`, and `fcm-core` for FCM. The podspec's
+ * `fcm` adds the FirebaseMessaging pod, frozen at Firebase 12, so the plugin never writes it: FirebaseMessaging
+ * comes from Firebase's Swift package, which the plugin adds to the app target unless the app brings its own.
  */
-export type CioPushProvider = 'apn' | 'fcm' | 'fcm-core';
+export type CioPushProvider = 'apn' | 'fcm-core';
 
 // The Podfile global the customerio-reactnative podspec reads to pick the push module.
 const PUSH_PROVIDER_GLOBAL = '$customerio_push_provider';
