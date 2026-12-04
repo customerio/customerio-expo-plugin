@@ -12,12 +12,6 @@ on:
   schedule:
     - cron: '17 6 * * 1-5'
   workflow_dispatch:
-    inputs:
-      branch:
-        description: 'Branch (or any git ref) to validate'
-        required: false
-        default: 'main'
-        type: string
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
@@ -30,5 +24,4 @@ jobs:
   run:
     uses: ./.github/workflows/validate-plugin-compatibility-matrix.yml
     with:
-      ref: ${{ inputs.branch }}
       matrix: '[{"expo-version":58,"platform":"ios","runs-on":"xcode-27","xcode-version":"27.0","launch-ios-major":27,"ios-push-provider":"fcm","ios-archs":"arm64","upgrade-from":"4.6.0"},{"expo-version":"latest","platform":"ios","runs-on":"xcode-27","xcode-version":"27.0","launch-ios-major":27,"ios-push-provider":"fcm","ios-archs":"arm64","ios-use-frameworks":"dynamic","setup-args":"--dependencies=@react-native-firebase/app,@react-native-firebase/messaging","configure-args":"--react-native-firebase --cio-plugin.ios.pushNotification.useFirebaseFromApp=true"}]'

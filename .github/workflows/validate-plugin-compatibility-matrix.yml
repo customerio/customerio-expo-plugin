@@ -201,15 +201,19 @@ jobs:
           log-path: ${{ runner.temp }}/launch.log
           settings-json-path: ${{ runner.temp }}/build-settings.json
 
-      # Building the app scheme builds the extensions it embeds. Check the project was updated in place and still
-      # embeds both.
-      - name: Check the upgrade kept the project and embeds its extensions
+      # Building the app scheme builds the extensions it embeds. Check the project was updated in place, CocoaPods
+      # removed every Customer.io pod (the migration guide's check), and the app still embeds both extensions.
+      - name: Check the upgrade kept the project, dropped the old pods and embeds its extensions
         if: matrix.upgrade-from
         env:
           APP_PRODUCT_PATH: ${{ steps.launch.outputs.app-product-path }}
         run: |
           if [[ ! -f "$APP_PATH/ios/upgrade-marker" ]]; then
             echo "::error::the upgrade regenerated ios/ instead of updating it in place"
+            exit 1
+          fi
+          if grep -E '^ +- "?(CustomerIO|CioFirebaseWrapper|customerio-reactnative-richpush)' "$APP_PATH/ios/Podfile.lock"; then
+            echo "::error::Podfile.lock still lists the Customer.io pods above"
             exit 1
           fi
           for extension in NotificationService CIOLiveActivityWidget; do
