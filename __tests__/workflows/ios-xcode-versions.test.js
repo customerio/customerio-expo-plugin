@@ -9,6 +9,7 @@ const readYaml = (file) => parse(fs.readFileSync(path.join(root, file), 'utf8'))
 const SMOKE = '.github/workflows/validate-plugin-compatibility.yml';
 const MATRIX = '.github/workflows/validate-plugin-compatibility-matrix.yml';
 const FULL = '.github/workflows/validate-plugin-compatibility-full.yml';
+const IOS_SETUPS = '.github/workflows/validate-ios-setups-compatibility.yml';
 const SAMPLE_APPS = '.github/workflows/reusable_build_sample_apps.yml';
 const LAUNCH_ACTION = '.github/actions/launch-generated-ios-app/action.yml';
 
@@ -103,6 +104,11 @@ describe('iOS Xcode versions in compatibility CI', () => {
   it('splits the full PR lane the same way', () => {
     const full = readYaml(FULL);
     expectXcodeSplit(JSON.parse(full.jobs['full-compatibility'].with.matrix));
+  });
+
+  it('splits the iOS setups lane the same way', () => {
+    const iosSetups = readYaml(IOS_SETUPS);
+    expectXcodeSplit(JSON.parse(iosSetups.jobs.run.with.matrix));
   });
 
   it('keeps the sample app, an Expo SDK 55 host, on Xcode 26', () => {

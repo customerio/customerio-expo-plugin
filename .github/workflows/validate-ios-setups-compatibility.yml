@@ -1,0 +1,41 @@
+name: Validate Plugin Compatibility iOS Setups
+
+# Two iOS setups customers use that the other compatibility workflows don't build:
+# - An app that commits `ios/`, prebuilt with plugin 4.6.0 and pod-installed, then upgraded in place to this
+#   checkout's plugin (`--no-clean`, then `pod install`), as docs/migrate-4-to-5.md describes. Expo 58 is the
+#   newest SDK 4.6.0 supports.
+# - React Native Firebase with dynamic frameworks and `useFirebaseFromApp`.
+# Each takes longer than the longest PR row, so neither gates PRs or releases: they run every weekday at 06:17 UTC
+# (the hour the mobile repos start the fewest CI runs), by hand, and on PRs that change this file. The file name
+# stays outside the full PR workflow's `validate-plugin-compatibility*.yml` filter, so editing it runs only this.
+on:
+  schedule:
+    - cron: '17 6 * * 1-5'
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/validate-ios-setups-compatibility.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    uses: ./.github/workflows/validate-plugin-compatibility-matrix.yml
+    with:
+      matrix: '[{"expo-version":58,"platform":"ios","runs-on":"xcode-27","xcode-version":"27.0","launch-ios-major":27,"ios-push-provider":"fcm","ios-archs":"arm64","upgrade-from":"4.6.0"},{"expo-version":"latest","platform":"ios","runs-on":"xcode-27","xcode-version":"27.0","launch-ios-major":27,"ios-push-provider":"fcm","ios-archs":"arm64","ios-use-frameworks":"dynamic","setup-args":"--dependencies=@react-native-firebase/app,@react-native-firebase/messaging","configure-args":"--react-native-firebase --cio-plugin.ios.pushNotification.useFirebaseFromApp=true"}]'
+
+  # Nobody watches scheduled runs. This repo's deploys post to #mobile-deployments; the action defaults to #squad-mobile-alerts.
+  notify-scheduled-failure:
+    name: Notify Slack of a scheduled failure
+    needs: run
+    if: always() && github.event_name == 'schedule' && (needs.run.result == 'failure' || needs.run.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: customerio/mobile-ci-tools/github-actions/slack-notify-scheduled-failure/v1@main
+        with:
+          slack_webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          label: Expo iOS upgrade and React Native Firebase setups
+          channel: '#mobile-deployments'

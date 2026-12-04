@@ -48,8 +48,11 @@ const AGP9_DEFAULT_GRADLE_PROPERTIES = {
   "android.newDsl": "true",
 };
 
-let PREBUILD_CMD = `cd ${APP_PATH} && CI=1 npx expo prebuild`;
-if (CLEAN_FLAG) PREBUILD_CMD += " --clean";
+// `--clean=false` updates the existing native project in place, as an app that commits `ios/` does. From Expo
+// SDK 57 that takes `--no-clean`, so this mode needs SDK 57 or later. In place, Expo runs pod install only when the
+// template's dependencies changed, so it's left off here and run once below, as the upgrade steps in
+// docs/migrate-4-to-5.md do.
+const PREBUILD_CMD = `cd ${APP_PATH} && CI=1 npx expo prebuild ${CLEAN_FLAG ? "--clean" : "--no-clean --no-install"}`;
 
 // Read Android package name from app.json
 function getAndroidPackageFromAppJson() {
@@ -184,6 +187,7 @@ function execute() {
 
       logMessage(`⚙️ Running expo prebuild after modifying app.json for ios push provider: ${provider}`);
       runCommand(`${PREBUILD_CMD} --platform=ios`);
+      if (!CLEAN_FLAG) runCommand(`cd ${APP_PATH}/ios && pod install`);
 
       const JEST_TEST_ENV_VALUES = `TEST_APP_PATH=${APP_PATH} TEST_APP_NAME=${getIosWorkspaceName()} EXPO_VERSION=${EXPO_VERSION}`;
       logMessage(`🧪 Running iOS tests for provider: ${provider}`);

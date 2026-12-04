@@ -32,7 +32,7 @@ env:
 
 jobs:
   validate:
-    name: Expo ${{ matrix.expo-version }} - ${{ matrix.platform }}${{ matrix.ios-push-provider && format(' ({0})', matrix.ios-push-provider) }}${{ matrix.android-agp9-defaults && ' (AGP 9 defaults)' || '' }}
+    name: Expo ${{ matrix.expo-version }} - ${{ matrix.platform }}${{ matrix.ios-push-provider && format(' ({0})', matrix.ios-push-provider) }}${{ matrix.android-agp9-defaults && ' (AGP 9 defaults)' || '' }}${{ matrix.ios-use-frameworks && format(' ({0} frameworks)', matrix.ios-use-frameworks) || '' }}${{ matrix.upgrade-from && format(' (upgraded from {0})', matrix.upgrade-from) || '' }}
     runs-on: ${{ matrix.platform == 'ios' && inputs.overflow-label || matrix.runs-on }}
     # Bounded so a hung job stops early.
     timeout-minutes: 70
@@ -78,7 +78,9 @@ jobs:
       # The test app is generated fresh by `compatibility:create-test-app`, so
       # `Podfile.lock` / Gradle files don't exist at checkout. The cache keys
       # below pin to the inputs that determine resolved versions: Expo SDK,
-      # Xcode, push provider, and the plugin's own lockfile.
+      # Xcode, push provider, and the plugin's own lockfile. A row that sets
+      # `ios-use-frameworks` gets its own prefix, so the release rows never
+      # restore its pods.
       - name: Cache CocoaPods
         if: matrix.platform == 'ios'
         uses: actions/cache@v6
@@ -86,10 +88,10 @@ jobs:
           path: |
             ~/Library/Caches/CocoaPods
             ~/.cocoapods
-          key: ${{ runner.os }}-pods-${{ matrix.expo-version }}-${{ matrix.ios-push-provider }}-${{ matrix.xcode-version || env.XCODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+          key: ${{ runner.os }}-pods-${{ matrix.ios-use-frameworks && format('{0}-', matrix.ios-use-frameworks) }}${{ matrix.expo-version }}-${{ matrix.ios-push-provider }}-${{ matrix.xcode-version || env.XCODE_VERSION }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-pods-${{ matrix.expo-version }}-${{ matrix.ios-push-provider }}-${{ matrix.xcode-version || env.XCODE_VERSION }}-
-            ${{ runner.os }}-pods-${{ matrix.expo-version }}-${{ matrix.ios-push-provider }}-
+            ${{ runner.os }}-pods-${{ matrix.ios-use-frameworks && format('{0}-', matrix.ios-use-frameworks) }}${{ matrix.expo-version }}-${{ matrix.ios-push-provider }}-${{ matrix.xcode-version || env.XCODE_VERSION }}-
+            ${{ runner.os }}-pods-${{ matrix.ios-use-frameworks && format('{0}-', matrix.ios-use-frameworks) }}${{ matrix.expo-version }}-${{ matrix.ios-push-provider }}-
 
       - name: Cache Gradle
         if: matrix.platform == 'android'
@@ -109,10 +111,12 @@ jobs:
             --app-name=${{ env.APP_NAME }} \
             --dir-name=${{ env.APP_DIR }}
 
+      # `setup-args` installs extra packages for one row, such as React Native Firebase.
       - name: Setup Test App
         run: |
           npm run compatibility:setup-test-app -- \
-            --app-path=${{ env.APP_PATH }}
+            --app-path=${{ env.APP_PATH }} \
+            ${{ matrix.setup-args }}
 
       # `configure-args` changes the default config for one row, such as geofence off on the
       # SDK 54 Android and APN rows (see validate-plugin-compatibility-full.yml).
@@ -124,6 +128,38 @@ jobs:
             --cio-plugin.ios.pushNotification.apiHost="proxy.example.com/\$&" \
             ${{ matrix.configure-args }}
 
+      # An `upgrade-from` row starts where an app that commits `ios/` would: plugin <version> prebuilt the project
+      # and CocoaPods installed its Customer.io pods. Validate then upgrades that project in place.
+      - name: Prebuild with the plugin to upgrade from and install its pods
+        if: matrix.upgrade-from
+        env:
+          UPGRADE_FROM: ${{ matrix.upgrade-from }}
+          IOS_PUSH_PROVIDER: ${{ matrix.ios-push-provider }}
+          IOS_USE_FRAMEWORKS: ${{ matrix.ios-use-frameworks || 'static' }}
+        run: |
+          rn_sdk="$(npm view "customerio-expo-plugin@$UPGRADE_FROM" peerDependencies.customerio-reactnative)"
+          (cd "$APP_PATH" && npm install --save-exact "customerio-expo-plugin@$UPGRADE_FROM" "customerio-reactnative@$rn_sdk")
+          # 4.x also set the extension targets' linkage from the plugin's own ios.useFrameworks.
+          npm run compatibility:configure-plugin -- \
+            --app-path="$APP_PATH" \
+            --ios-push-provider="$IOS_PUSH_PROVIDER" \
+            --ios-use-frameworks="$IOS_USE_FRAMEWORKS" \
+            --cio-plugin.ios.useFrameworks="$IOS_USE_FRAMEWORKS"
+          (cd "$APP_PATH" && CI=1 npx expo prebuild --clean --platform ios)
+          if ! grep -q '^  - CustomerIO' "$APP_PATH/ios/Podfile.lock"; then
+            echo "::error::pod install didn't install plugin $UPGRADE_FROM's Customer.io pods"
+            exit 1
+          fi
+          # Checked after the build: a clean prebuild would delete it.
+          touch "$APP_PATH/ios/upgrade-marker"
+
+      # The same setup as above installs this checkout's plugin and the customerio-reactnative version test-app pins.
+      - name: Upgrade to this checkout's plugin
+        if: matrix.upgrade-from
+        run: |
+          npm run compatibility:setup-test-app -- \
+            --app-path=${{ env.APP_PATH }}
+
       - name: Validate Plugin
         run: |
           date +%s > "$RUNNER_TEMP/build-start-epoch"
@@ -131,7 +167,8 @@ jobs:
             --app-path=${{ env.APP_PATH }} \
             --expo-version=${{ matrix.expo-version }} \
             --platforms=${{ matrix.platform }}\
-            --ios-use-frameworks="static" \
+            --ios-use-frameworks="${{ matrix.ios-use-frameworks || 'static' }}" \
+            ${{ matrix.upgrade-from && '--clean=false' || '' }} \
             ${{ matrix.ios-push-provider && format(' --ios-push-providers={0}', matrix.ios-push-provider) }} \
             ${{ matrix.ios-archs && format(' --ios-archs={0}', matrix.ios-archs) }} \
             ${{ matrix.android-abis && format(' --android-abis={0}', matrix.android-abis) }} \
@@ -154,6 +191,7 @@ jobs:
             scripts/compatibility
 
       - name: Launch generated iOS app
+        id: launch
         if: matrix.launch-ios-major
         uses: ./.ci-launch-check/.github/actions/launch-generated-ios-app
         with:
@@ -162,6 +200,32 @@ jobs:
           expected-ios-major: ${{ matrix.launch-ios-major }}
           log-path: ${{ runner.temp }}/launch.log
           settings-json-path: ${{ runner.temp }}/build-settings.json
+
+      # Building the app scheme builds the extensions it embeds. Check the project was updated in place, CocoaPods
+      # removed every Customer.io pod (the migration guide's check), and the app still embeds both extensions.
+      - name: Check the upgrade kept the project, dropped the old pods and embeds its extensions
+        if: matrix.upgrade-from
+        env:
+          APP_PRODUCT_PATH: ${{ steps.launch.outputs.app-product-path }}
+        run: |
+          if [[ ! -f "$APP_PATH/ios/upgrade-marker" ]]; then
+            echo "::error::the upgrade regenerated ios/ instead of updating it in place"
+            exit 1
+          fi
+          if [[ ! -f "$APP_PATH/ios/Podfile.lock" ]]; then
+            echo "::error::$APP_PATH/ios/Podfile.lock is missing"
+            exit 1
+          fi
+          if grep -E '^ +- "?(CustomerIO|CioFirebaseWrapper|customerio-reactnative-richpush)' "$APP_PATH/ios/Podfile.lock"; then
+            echo "::error::Podfile.lock still lists the Customer.io pods above"
+            exit 1
+          fi
+          for extension in NotificationService CIOLiveActivityWidget; do
+            if [[ ! -d "$APP_PRODUCT_PATH/PlugIns/$extension.appex" ]]; then
+              echo "::error::$extension.appex is not in $APP_PRODUCT_PATH/PlugIns"
+              exit 1
+            fi
+          done
 
       - name: Upload launch logs
         if: failure() && matrix.launch-ios-major

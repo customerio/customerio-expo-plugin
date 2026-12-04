@@ -48,6 +48,7 @@ npm run compatibility:setup-test-app -- --app-path=<path-to-app>
 | **Argument** | **Description** | **Default** | **Required** |
 | - | - | - | - |
 | `--app-path` | Path to the test app directory | - | ✅ |
+| `--dependencies` | Extra packages to install, comma-separated (e.g. `@react-native-firebase/app,@react-native-firebase/messaging`) | None | ❌ |
 
 ### 3. `compatibility:configure-plugin`
 
@@ -65,6 +66,7 @@ npm run compatibility:configure-plugin -- --app-path=<path-to-app>
 | `--ios-push-provider` | iOS push notification provider (`fcm` or `apn`) | None | ❌ |
 | `--add-default-config` | Adds a default Customer.io plugin configuration to `app.json`: push with rich push, and every optional module (location, geofence, Live Notifications, in-app) turned on | `false` | ❌ |
 | `--ios-use-frameworks` | Framework usage for iOS (`static` for `fcm`, `none` otherwise) | Auto determined based on `--ios-push-provider` | ❌ |
+| `--react-native-firebase` | Adds the `@react-native-firebase/app` and `@react-native-firebase/messaging` config plugins and sets Expo's `ios.googleServicesFile`, which React Native Firebase needs. The Customer.io plugin's own `googleServicesFile` is then left unset. Install the two packages with `compatibility:setup-test-app --dependencies` | `false` | ❌ |
 
 ### 4. `compatibility:validate-plugin`
 
@@ -82,6 +84,7 @@ npm run compatibility:validate-plugin -- --app-path=<path-to-app>
 | `--platforms` | Platforms to test (`android`, `ios`) | `android,ios` | ❌ |
 | `--ios-push-providers` | iOS push providers to test (`apn`, `fcm`) | `apn,fcm` | ❌ |
 | `--ios-use-frameworks` | Framework usage forwarded to each iOS provider configuration | `static` for FCM and unset for APN, applied per provider | ❌ |
+| `--clean` | `false` updates the existing native project in place (`expo prebuild --no-clean`, Expo SDK 57 and later), then runs `pod install`, as an app that commits `ios/` upgrades | `true` | ❌ |
 | `--android-agp9-defaults` | Right after prebuild, migrates the generated Android app to AGP 9's defaults the way a host dropping Expo SDK 58's opt-out would: sets `android.builtInKotlin=true` and `android.newDsl=true` in `android/gradle.properties` and removes the app module's `org.jetbrains.kotlin.android` plugin, which built-in Kotlin replaces. Run it in CI with the manual `Validate Plugin Compatibility AGP 9 Defaults` workflow | `false` | ❌ |
 
 ### 5. `compatibility:run-compatibility-tests`
