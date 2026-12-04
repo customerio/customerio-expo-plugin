@@ -130,7 +130,7 @@ jobs:
 
       # An `upgrade-from` row starts where an app that commits `ios/` would: plugin <version> prebuilt the project
       # and CocoaPods installed its Customer.io pods. Validate then upgrades that project in place.
-      - name: Prebuild with plugin ${{ matrix.upgrade-from }} and install its pods
+      - name: Prebuild with the plugin to upgrade from and install its pods
         if: matrix.upgrade-from
         env:
           UPGRADE_FROM: ${{ matrix.upgrade-from }}
