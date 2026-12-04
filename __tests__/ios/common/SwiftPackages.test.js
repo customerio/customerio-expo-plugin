@@ -76,10 +76,13 @@ const firebase = "https://github.com/firebase/firebase-ios-sdk.git";
 const pluginOwnsFirebase = provider === "fcm" && push?.useFirebaseFromApp !== true;
 
 test("the plugin links only FirebaseMessaging into the app target, and only when it owns Firebase", () => {
-    const appFirebase = (product) => push?.useFirebaseFromApp === true && product.endsWith(`@ ${firebase}`);
-    expect(linkedProducts(testAppName()).filter((product) => !appFirebase(product))).toEqual(
-        pluginOwnsFirebase ? [`FirebaseMessaging @ ${firebase}`] : []
-    );
+    const links = linkedProducts(testAppName());
+    if (pluginOwnsFirebase) {
+        expect(links).toEqual([`FirebaseMessaging @ ${firebase}`]);
+    } else {
+        const pluginLinks = links.filter((product) => !product.endsWith(`@ ${firebase}`) || product.startsWith("FirebaseMessaging "));
+        expect(pluginLinks).toEqual([]);
+    }
 });
 
 (pluginOwnsFirebase ? test : test.skip)("Firebase's package is referenced up to the next major from 13.0.0", () => {

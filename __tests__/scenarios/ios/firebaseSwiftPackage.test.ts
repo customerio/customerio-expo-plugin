@@ -73,6 +73,20 @@ describe('ios scenarios — Firebase Swift package on the app target', () => {
     expect(links(reread, 'NotificationService')).toEqual([]);
   });
 
+  // A committed ios/ can rename the app target; Expo still names the project's folder and modRequest.projectName after
+  // the .xcodeproj.
+  it('links into the only app target when it is named differently from the project', () => {
+    const project = load('with_existing_nse.pbxproj');
+    const [, appTarget] = section(project, 'PBXNativeTarget').find(([, t]) => t.name === 'ExpoTestbed')!;
+    appTarget.name = 'ClientApp';
+
+    addFirebaseMessaging(project, 'ExpoTestbed');
+
+    expect(links(reparse(project), 'ClientApp')).toEqual([
+      `FirebaseMessaging @ ${FIREBASE} (upToNextMajorVersion 13.0.0)`,
+    ]);
+  });
+
   // A committed project whose app already added Firebase's package chose its version.
   it("shares the app's own Firebase reference and keeps its version", () => {
     const project = load('with_existing_nse.pbxproj');
@@ -88,6 +102,20 @@ describe('ios scenarios — Firebase Swift package on the app target', () => {
     ]);
   });
 
+  // So a plugin release that changes the requirement updates a committed project on its next prebuild.
+  it('moves its own reference to the current requirement', () => {
+    const project = load('with_existing_nse.pbxproj');
+    addFirebaseMessaging(project, 'ExpoTestbed');
+    const [[, reference]] = section(project, 'XCRemoteSwiftPackageReference');
+    reference.requirement = { kind: 'upToNextMajorVersion', minimumVersion: '12.0.0' };
+
+    addFirebaseMessaging(project, 'ExpoTestbed');
+
+    expect(links(reparse(project), 'ExpoTestbed')).toEqual([
+      `FirebaseMessaging @ ${FIREBASE} (upToNextMajorVersion 13.0.0)`,
+    ]);
+  });
+
   it('leaves the project unchanged when run again', () => {
     const project = load('with_existing_nse.pbxproj');
     addFirebaseMessaging(project, 'ExpoTestbed');
@@ -100,41 +128,46 @@ describe('ios scenarios — Firebase Swift package on the app target', () => {
 });
 
 // When the app stops letting the plugin own Firebase (useFirebaseFromApp, or the apn provider) in a project an
-// earlier prebuild set up.
+// earlier prebuild set up. Each test reads the project back first, as the next prebuild does.
 describe('ios scenarios — removing the plugin-owned Firebase link', () => {
   it('takes out the link and reference the plugin added', () => {
-    const project = load('with_existing_nse.pbxproj');
-    addFirebaseMessaging(project, 'ExpoTestbed');
+    const setUp = load('with_existing_nse.pbxproj');
+    addFirebaseMessaging(setUp, 'ExpoTestbed');
+    const project = reparse(setUp);
 
-    removePluginFirebaseMessaging(project);
+    expect(removePluginFirebaseMessaging(project)).toEqual([]);
 
     expect(links(reparse(project), 'ExpoTestbed')).toEqual([]);
     expect(project.writeSync()).not.toMatch(/firebase|C10F12EB/i);
   });
 
-  it("keeps a FirebaseMessaging link the app added itself", () => {
-    const project = load('with_existing_nse.pbxproj');
-    addAppFirebase(project, 'FirebaseMessaging');
+  it('keeps a FirebaseMessaging link the app added itself', () => {
+    const setUp = load('with_existing_nse.pbxproj');
+    addAppFirebase(setUp, 'FirebaseMessaging');
+    const project = reparse(setUp);
     const before = project.writeSync();
 
-    removePluginFirebaseMessaging(project);
+    expect(removePluginFirebaseMessaging(project)).toEqual([]);
 
     expect(project.writeSync()).toBe(before);
   });
 
-  it('keeps the reference the plugin added while the app links another product from it', () => {
-    const project = load('with_existing_nse.pbxproj');
-    addFirebaseMessaging(project, 'ExpoTestbed');
-    addSwiftPackageProducts(project, {
+  // React Native Firebase links FirebaseCore from whichever Firebase reference the project already has.
+  it('keeps the reference the plugin added while something else links from it, and names what does', () => {
+    const setUp = load('with_existing_nse.pbxproj');
+    addFirebaseMessaging(setUp, 'ExpoTestbed');
+    addSwiftPackageProducts(setUp, {
       targetName: 'ExpoTestbed',
       swiftPackage: { url: FIREBASE, requirement: { kind: 'upToNextMajorVersion', minimumVersion: '13.0.0' } },
-      products: ['FirebaseAnalytics'],
+      products: ['FirebaseCore'],
     });
+    const project = reparse(setUp);
 
-    removePluginFirebaseMessaging(project);
+    expect(removePluginFirebaseMessaging(project)).toEqual(['FirebaseCore']);
 
     expect(links(reparse(project), 'ExpoTestbed')).toEqual([
-      `FirebaseAnalytics @ ${FIREBASE} (upToNextMajorVersion 13.0.0)`,
+      `FirebaseCore @ ${FIREBASE} (upToNextMajorVersion 13.0.0)`,
     ]);
+    expect(removePluginFirebaseMessaging(reparse(project))).toEqual([]);
   });
 });

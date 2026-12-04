@@ -29,8 +29,8 @@ export type AddSwiftPackageProductsOptions = {
   products: string[];
   /**
    * Gives what this call creates these ids, so a later prebuild can take out exactly that. An existing reference
-   * then keeps its requirement: it may be the app's own, with the app's choice of version. Without ids, new
-   * objects get fresh ids and an existing reference moves to `swiftPackage.requirement`.
+   * with another id is the app's own and keeps the app's choice of version. Without ids, new objects get fresh ids
+   * and an existing reference moves to `swiftPackage.requirement`.
    */
   pluginIds?: PluginSwiftPackageIds;
 };
@@ -108,7 +108,7 @@ function ensurePackageReference(
   );
   const uuid = existing ?? pluginIds?.reference ?? newUuid(project);
   if (existing) {
-    if (!pluginIds) {
+    if (!pluginIds || existing === pluginIds.reference) {
       references[uuid].requirement = { ...swiftPackage.requirement };
     }
   } else {
@@ -160,7 +160,7 @@ function ensureFrameworksBuildPhase(project: XcodeProject, target: PbxObjects) {
  * this writes the raw objects. The `xcode` library reads and writes them unchanged.
  *
  * Safe to run on every prebuild. An existing reference to the same repository is reused, and its
- * version requirement replaced (unless `pluginIds` says it's the app's), so a changed pin updates the project in
+ * version requirement replaced (unless `pluginIds` marks it as the app's), so a changed pin updates the project in
  * place. A product the target already links is left alone, so nothing is linked twice. Nothing else on the target
  * changes.
  */
@@ -229,52 +229,6 @@ export function addSwiftPackageProducts(
 }
 
 /**
- * Takes out the product links `addSwiftPackageProducts` created with these ids, from every target, and the
- * reference with the id once nothing links from it. Whatever the app added itself stays.
- */
-function removeSwiftPackageProducts(project: XcodeProject, pluginIds: PluginSwiftPackageIds): void {
-  const objects: PbxObjects = project.hash.project.objects;
-  const dependencies = peek(objects, 'XCSwiftPackageProductDependency');
-  const buildFiles = peek(objects, 'PBXBuildFile');
-  const removed: string[] = Object.values(pluginIds.products).filter((uuid) => dependencies[uuid] !== undefined);
-  const isRemoved = (entry: ListEntry) =>
-    removed.includes(entry.value) || removed.includes(buildFiles[entry.value]?.productRef);
-  // Reassigns a list only when it changes, so a run that removes nothing leaves the file as it was.
-  const withoutRemoved = (owner: PbxObjects, key: string) => {
-    if (owner[key]?.some(isRemoved)) {
-      owner[key] = owner[key].filter((entry: ListEntry) => !isRemoved(entry));
-    }
-  };
-
-  for (const phase of Object.values(peek(objects, 'PBXFrameworksBuildPhase'))) {
-    withoutRemoved(phase, 'files');
-  }
-  for (const target of Object.values(peek(objects, 'PBXNativeTarget'))) {
-    withoutRemoved(target, 'packageProductDependencies');
-  }
-  for (const key of Object.keys(buildFiles).filter((key) => removed.includes(buildFiles[key]?.productRef))) {
-    delete buildFiles[key];
-    delete buildFiles[`${key}_comment`];
-  }
-  for (const uuid of removed) {
-    delete dependencies[uuid];
-    delete dependencies[`${uuid}_comment`];
-  }
-
-  const references = peek(objects, 'XCRemoteSwiftPackageReference');
-  const referenceUuid = pluginIds.reference;
-  const stillUsed = Object.values(dependencies).some((dependency) => dependency?.package === referenceUuid);
-  if (references[referenceUuid] !== undefined && !stillUsed) {
-    delete references[referenceUuid];
-    delete references[`${referenceUuid}_comment`];
-    const rootProject = objects.PBXProject[project.hash.project.rootObject];
-    rootProject.packageReferences = (rootProject.packageReferences as ListEntry[]).filter(
-      (entry) => entry.value !== referenceUuid
-    );
-  }
-}
-
-/**
  * The requirement the plugin's extensions put on customerio-ios: anything from the pinned version's
  * major up to the next one. The app's customerio-reactnative pod asks for the exact pin, and both
  * resolve in one Swift package graph, so the extensions always get that exact version; the range
@@ -334,21 +288,85 @@ const FIREBASE_IDS: PluginSwiftPackageIds = {
   products: { FirebaseMessaging: 'C10F12EB0000000000000002' },
 };
 
+// Expo names the app target after the project, but a committed ios/ can rename it. Then the project's only application
+// target is the app.
+function appTargetName(project: XcodeProject, projectName: string): string {
+  const objects: PbxObjects = project.hash.project.objects;
+  if (findNativeTarget(objects, projectName)) {
+    return projectName;
+  }
+  const apps = Object.entries(peek(objects, 'PBXNativeTarget')).filter(
+    ([key, target]) => isObjectEntry(key) && unquote(target.productType) === 'com.apple.product-type.application'
+  );
+  return apps.length === 1 ? unquote(apps[0][1].name) : projectName;
+}
+
 /**
  * Links FirebaseMessaging from Firebase's Swift package into the app target, for FCM when the plugin owns
  * Firebase (the `fcm` provider without `useFirebaseFromApp`). customerio-reactnative's `fcm-core` links no
  * Firebase, and customerio-ios finds this one at runtime.
  */
-export function addFirebaseMessaging(project: XcodeProject, targetName: string): void {
+export function addFirebaseMessaging(project: XcodeProject, projectName: string): void {
   addSwiftPackageProducts(project, {
-    targetName,
+    targetName: appTargetName(project, projectName),
     swiftPackage: { url: FIREBASE_IOS_SDK_PACKAGE_URL, requirement: FIREBASE_MESSAGING_REQUIREMENT },
     products: ['FirebaseMessaging'],
     pluginIds: FIREBASE_IDS,
   });
 }
 
-/** Takes out the FirebaseMessaging link `addFirebaseMessaging` added, keeping any Firebase the app added itself. */
-export function removePluginFirebaseMessaging(project: XcodeProject): void {
-  removeSwiftPackageProducts(project, FIREBASE_IDS);
+/**
+ * Takes out the FirebaseMessaging link `addFirebaseMessaging` added, from whichever target has it, and the Firebase
+ * reference it added once nothing links from it. Firebase the app added itself stays.
+ *
+ * Returns the products that still link from the plugin's reference when this run took out the link but had to keep
+ * the reference, as when React Native Firebase linked FirebaseCore from it. The reference then keeps the plugin's
+ * requirement, which may not suit the app's own Firebase.
+ */
+export function removePluginFirebaseMessaging(project: XcodeProject): string[] {
+  const objects: PbxObjects = project.hash.project.objects;
+  const dependencies = peek(objects, 'XCSwiftPackageProductDependency');
+  const buildFiles = peek(objects, 'PBXBuildFile');
+  const dependencyUuid = FIREBASE_IDS.products.FirebaseMessaging;
+  const tookOutLink = dependencies[dependencyUuid] !== undefined;
+  const isPluginLink = (entry: ListEntry) =>
+    entry.value === dependencyUuid || buildFiles[entry.value]?.productRef === dependencyUuid;
+
+  // Lists are reassigned only when they change, so a run that removes nothing leaves the file as it was.
+  for (const phase of Object.values(peek(objects, 'PBXFrameworksBuildPhase'))) {
+    if (phase?.files?.some(isPluginLink)) {
+      phase.files = phase.files.filter((entry: ListEntry) => !isPluginLink(entry));
+    }
+  }
+  for (const target of Object.values(peek(objects, 'PBXNativeTarget'))) {
+    if (target?.packageProductDependencies?.some(isPluginLink)) {
+      target.packageProductDependencies = target.packageProductDependencies.filter(
+        (entry: ListEntry) => !isPluginLink(entry)
+      );
+    }
+  }
+  for (const key of Object.keys(buildFiles).filter((key) => buildFiles[key]?.productRef === dependencyUuid)) {
+    delete buildFiles[key];
+    delete buildFiles[`${key}_comment`];
+  }
+  delete dependencies[dependencyUuid];
+  delete dependencies[`${dependencyUuid}_comment`];
+
+  const references = peek(objects, 'XCRemoteSwiftPackageReference');
+  const referenceUuid = FIREBASE_IDS.reference;
+  if (references[referenceUuid] === undefined) {
+    return [];
+  }
+  const stillLinked = Object.entries(dependencies)
+    .filter(([key, dependency]) => isObjectEntry(key) && dependency.package === referenceUuid)
+    .map(([, dependency]) => unquote(dependency.productName));
+  if (stillLinked.length === 0) {
+    delete references[referenceUuid];
+    delete references[`${referenceUuid}_comment`];
+    const rootProject = objects.PBXProject[project.hash.project.rootObject];
+    rootProject.packageReferences = ((rootProject.packageReferences ?? []) as ListEntry[]).filter(
+      (entry) => entry.value !== referenceUuid
+    );
+  }
+  return tookOutLink ? stillLinked : [];
 }
