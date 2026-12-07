@@ -1,6 +1,5 @@
 import type { MakeDirectoryOptions } from 'fs';
 import {
-  appendFile,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -28,18 +27,6 @@ export class FileManagement {
   static async write(path: string, contents: string): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       writeFile(path, contents, 'utf8', (err) => {
-        if (err) {
-          reject(err);
-          return;
-        }
-        resolve();
-      });
-    });
-  }
-
-  static async append(path: string, contents: string): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      appendFile(path, contents, 'utf8', (err) => {
         if (err) {
           reject(err);
           return;

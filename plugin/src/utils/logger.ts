@@ -36,12 +36,6 @@ export const logger = {
     }
   },
 
-  log: (message: string, ...args: unknown[]): void => {
-    if (VERBOSE_MODE) {
-      writeStderr(formatMessage(message), args);
-    }
-  },
-
   debug: (message: string, ...args: unknown[]): void => {
     if (VERBOSE_MODE) {
       writeStderr(formatMessage(message), args);

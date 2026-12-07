@@ -1,9 +1,9 @@
 import type { PropertiesItem } from '@expo/config-plugins/build/android/Properties';
-import { modifyGradleProperties } from '../../../plugin/src/android/withLocationGradleProperties';
+import { enableGradleProperty } from '../../../plugin/src/utils/android';
 
-describe('android scenarios — modifyGradleProperties (location)', () => {
+describe('android scenarios — enableGradleProperty', () => {
   it('appends customerio_location_enabled=true when the property is missing', () => {
-    expect(modifyGradleProperties([])).toMatchInlineSnapshot(`
+    expect(enableGradleProperty([], 'customerio_location_enabled')).toMatchInlineSnapshot(`
       [
         {
           "key": "customerio_location_enabled",
@@ -18,7 +18,7 @@ describe('android scenarios — modifyGradleProperties (location)', () => {
     const items: PropertiesItem[] = [
       { type: 'property', key: 'customerio_location_enabled', value: 'false' },
     ];
-    expect(modifyGradleProperties(items)).toMatchInlineSnapshot(`
+    expect(enableGradleProperty(items, 'customerio_location_enabled')).toMatchInlineSnapshot(`
       [
         {
           "key": "customerio_location_enabled",
@@ -30,9 +30,10 @@ describe('android scenarios — modifyGradleProperties (location)', () => {
   });
 
   it('is idempotent', () => {
-    const once = modifyGradleProperties([]);
-    const twice = modifyGradleProperties(
-      JSON.parse(JSON.stringify(once)) as PropertiesItem[]
+    const once = enableGradleProperty([], 'customerio_location_enabled');
+    const twice = enableGradleProperty(
+      JSON.parse(JSON.stringify(once)) as PropertiesItem[],
+      'customerio_location_enabled'
     );
     expect(twice).toEqual(once);
   });
