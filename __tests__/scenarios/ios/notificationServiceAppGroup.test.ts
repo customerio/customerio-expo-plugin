@@ -1,4 +1,4 @@
-import { applyAppGroupIdToNotificationService } from '../../../plugin/src/ios/withNotificationsXcodeProject';
+import { applyAppGroupIdPlaceholder } from '../../../plugin/src/ios/withNotificationsXcodeProject';
 
 const baseline = [
   'MessagingPushAPN.initializeForExtension(',
@@ -9,10 +9,10 @@ const baseline = [
   '',
 ].join('\n');
 
-describe('ios scenarios — applyAppGroupIdToNotificationService', () => {
+describe('ios scenarios — applyAppGroupIdPlaceholder', () => {
   it('inserts the appGroupId builder line when an appGroupId is provided', () => {
     expect(
-      applyAppGroupIdToNotificationService(baseline, 'group.io.customer.app')
+      applyAppGroupIdPlaceholder(baseline, 'group.io.customer.app')
     ).toMatchInlineSnapshot(`
       "MessagingPushAPN.initializeForExtension(
         withConfig: MessagingPushConfigBuilder(cdpApiKey: Env.customerIOCdpApiKey)
@@ -25,7 +25,7 @@ describe('ios scenarios — applyAppGroupIdToNotificationService', () => {
   });
 
   it('removes the placeholder (substitutes empty string) when no appGroupId is provided', () => {
-    expect(applyAppGroupIdToNotificationService(baseline, undefined))
+    expect(applyAppGroupIdPlaceholder(baseline, undefined))
       .toMatchInlineSnapshot(`
       "MessagingPushAPN.initializeForExtension(
         withConfig: MessagingPushConfigBuilder(cdpApiKey: Env.customerIOCdpApiKey)
@@ -37,11 +37,11 @@ describe('ios scenarios — applyAppGroupIdToNotificationService', () => {
   });
 
   it('is idempotent when applied twice with the same appGroupId', () => {
-    const once = applyAppGroupIdToNotificationService(
+    const once = applyAppGroupIdPlaceholder(
       baseline,
       'group.io.customer.app'
     );
-    const twice = applyAppGroupIdToNotificationService(
+    const twice = applyAppGroupIdPlaceholder(
       once,
       'group.io.customer.app'
     );

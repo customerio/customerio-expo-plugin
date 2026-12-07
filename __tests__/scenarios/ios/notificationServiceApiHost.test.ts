@@ -1,6 +1,6 @@
 import {
   applyApiHostToNotificationService,
-  applyAppGroupIdToNotificationService,
+  applyAppGroupIdPlaceholder,
 } from '../../../plugin/src/ios/withNotificationsXcodeProject';
 
 const baseline = [
@@ -15,7 +15,7 @@ const baseline = [
 describe('ios scenarios — applyApiHostToNotificationService', () => {
   it('inserts the apiHost builder line when an apiHost is provided', () => {
     expect(
-      applyAppGroupIdToNotificationService(
+      applyAppGroupIdPlaceholder(
         applyApiHostToNotificationService(baseline, 'proxy.example.com/v1'),
         undefined
       )
@@ -32,7 +32,7 @@ describe('ios scenarios — applyApiHostToNotificationService', () => {
 
   it('removes the placeholder (substitutes empty string) when no apiHost is provided', () => {
     expect(
-      applyAppGroupIdToNotificationService(
+      applyAppGroupIdPlaceholder(
         applyApiHostToNotificationService(baseline, undefined),
         undefined
       )
@@ -54,7 +54,7 @@ describe('ios scenarios — applyApiHostToNotificationService', () => {
 
   it('keeps both builder lines when apiHost and appGroupId are provided', () => {
     expect(
-      applyAppGroupIdToNotificationService(
+      applyAppGroupIdPlaceholder(
         applyApiHostToNotificationService(baseline, 'https://proxy.example.com/v1'),
         'group.io.customer.app'
       )
