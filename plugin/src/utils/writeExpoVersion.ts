@@ -16,17 +16,7 @@ import { tryResolveRNSDK } from './resolveRNSDK';
 //
 // The write is idempotent: we no-op when the value is already correct.
 export function writeExpoVersion(projectRoot: string): void {
-  let resolved;
-  try {
-    resolved = tryResolveRNSDK(projectRoot);
-  } catch (error) {
-    logger.warn(
-      `Could not locate customerio-reactnative to write expoVersion. ` +
-      `User-Agent attribution may be incorrect. Original error: ${error}`
-    );
-    return;
-  }
-
+  const resolved = tryResolveRNSDK(projectRoot);
   if (!resolved) {
     return;
   }

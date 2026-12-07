@@ -146,7 +146,6 @@ export {
   validateIosOptions,
   validateNativeSDKConfig,
   validatePushNotificationOptions,
-  validateRequired,
   validateRichPushConfig,
   validateString
 };

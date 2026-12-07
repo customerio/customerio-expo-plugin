@@ -19,8 +19,6 @@ import {
   patchLocationPlaceholders,
 } from './patchLocationCode';
 
-export type { GeofenceInitOptions, LocationInitOptions };
-
 /**
  * Replaces `{{IN_APP_MODAL_PRESENTATION}}` in the Android initializer. Only 'HOST_WINDOW' emits a
  * setter: 'ACTIVITY' is the native default, so leaving it out keeps the generated file unchanged
