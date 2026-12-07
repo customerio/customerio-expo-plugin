@@ -84,16 +84,6 @@
     "xcode": "^3.0.1",
     "yaml": "^2.8.3"
   },
-  "commitlint": {
-    "extends": [
-      "@commitlint/config-conventional"
-    ]
-  },
-  "eslintIgnore": [
-    "node_modules/",
-    "plugin/lib/",
-    "ci-test-apps/"
-  ],
   "react-native-builder-bob": {
     "source": "plugin/src",
     "output": "plugin/lib",
