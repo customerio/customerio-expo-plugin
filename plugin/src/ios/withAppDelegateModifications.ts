@@ -26,7 +26,6 @@ import {
   injectCodeBeforeMultiLineRegex,
   injectCodeByLineNumber,
   injectCodeByMultiLineRegex,
-  injectCodeByMultiLineRegexAndReplaceLine,
   matchRegexExists,
   replaceCodeByRegex,
 } from '../helpers/utils/codeInjection';
@@ -104,7 +103,7 @@ const addHandleDeeplinkInKilledStateConfiguration = (
 const addDidFailToRegisterForRemoteNotificationsWithError = (
   stringContents: string
 ) => {
-  stringContents = injectCodeByMultiLineRegexAndReplaceLine(
+  stringContents = replaceCodeByRegex(
     stringContents,
     CIO_DIDFAILTOREGISTERFORREMOTENOTIFICATIONSWITHERROR_REGEX,
     CIO_DIDFAILTOREGISTERFORREMOTENOTIFICATIONSWITHERROR_SNIPPET
@@ -116,7 +115,7 @@ const addDidFailToRegisterForRemoteNotificationsWithError = (
 const addDidRegisterForRemoteNotificationsWithDeviceToken = (
   stringContents: string
 ) => {
-  stringContents = injectCodeByMultiLineRegexAndReplaceLine(
+  stringContents = replaceCodeByRegex(
     stringContents,
     CIO_DIDREGISTERFORREMOTENOTIFICATIONSWITHDEVICETOKEN_REGEX,
     CIO_DIDREGISTERFORREMOTENOTIFICATIONSWITHDEVICETOKEN_SNIPPET

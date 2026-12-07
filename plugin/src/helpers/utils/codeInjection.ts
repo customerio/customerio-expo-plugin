@@ -25,14 +25,6 @@ export function replaceCodeByRegex(
 export function matchRegexExists(fileContent: string, regex: RegExp) {
   return regex.test(fileContent);
 }
-export function injectCodeByMultiLineRegexAndReplaceLine(
-  fileContent: string,
-  lineRegex: RegExp,
-  snippet: string
-) {
-  return fileContent.replace(lineRegex, `${snippet}`);
-}
-
 export function injectCodeByLineNumber(
   fileContent: string,
   index: number,

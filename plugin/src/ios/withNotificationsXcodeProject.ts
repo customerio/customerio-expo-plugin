@@ -543,8 +543,8 @@ const updateNseInfoPlist = (payload: {
 
 /**
  * Pure string transform: substitutes the `{{APP_GROUP_ID_BUILDER_LINE}}`
- * placeholder in NotificationService.swift with either the configured
- * appGroupId builder line or an empty string.
+ * placeholder in NotificationService.swift and PushService.swift with either
+ * the configured appGroupId builder line or an empty string.
  */
 export function applyAppGroupIdToNotificationService(
   content: string,
@@ -728,17 +728,7 @@ export function applyConfigToPushFile(
     showPushAppInForeground.toString(),
   );
 
-  const appGroupId = options.pushNotification?.appGroupId;
-  const appGroupIdBuilderLine = appGroupId
-    ? `        .appGroupId(${JSON.stringify(appGroupId)})\n`
-    : '';
-  next = replaceCodeByRegex(
-    next,
-    /\{\{APP_GROUP_ID_BUILDER_LINE\}\}/,
-    appGroupIdBuilderLine,
-  );
-
-  return next;
+  return applyAppGroupIdToNotificationService(next, options.pushNotification?.appGroupId);
 }
 
 const updatePushFile = (

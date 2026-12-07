@@ -1,5 +1,6 @@
 import type { ExportedConfigWithProps } from '@expo/config-plugins';
 import type { ApplicationProjectFile } from '@expo/config-plugins/build/android/Paths';
+import type { PropertiesItem } from '@expo/config-plugins/build/android/Properties';
 import path from 'path';
 import { FileManagement } from '../helpers/utils/fileManagement';
 import { logger } from './logger';
@@ -110,4 +111,23 @@ export const copyTemplateFile = (
     logger.warn(`Failed to copy ${filename} to Android project:`, error);
     throw error;
   }
+};
+
+// Sets `key=true` in parsed gradle.properties items, replacing any value the key already has
+export const enableGradleProperty = (
+  items: PropertiesItem[],
+  key: string
+): PropertiesItem[] => {
+  const existingIndex = items.findIndex(
+    (item) => item.type === 'property' && item.key === key
+  );
+  const newItem: PropertiesItem = { type: 'property', key, value: 'true' };
+
+  if (existingIndex >= 0) {
+    items[existingIndex] = newItem;
+  } else {
+    items.push(newItem);
+  }
+
+  return items;
 };

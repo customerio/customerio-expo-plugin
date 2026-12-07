@@ -3,30 +3,9 @@ import { withGradleProperties } from '@expo/config-plugins';
 import type { PropertiesItem } from '@expo/config-plugins/build/android/Properties';
 
 import type { CustomerIOPluginGeofenceOptions } from '../types/cio-types';
+import { enableGradleProperty } from '../utils/android';
 
 const CUSTOMERIO_GEOFENCE_ENABLED_KEY = 'customerio_geofence_enabled';
-
-export function modifyGeofenceGradleProperties(
-  items: PropertiesItem[]
-): PropertiesItem[] {
-  const existingIndex = items.findIndex(
-    (item) => item.type === 'property' && item.key === CUSTOMERIO_GEOFENCE_ENABLED_KEY
-  );
-
-  const newItem: PropertiesItem = {
-    type: 'property',
-    key: CUSTOMERIO_GEOFENCE_ENABLED_KEY,
-    value: 'true',
-  };
-
-  if (existingIndex >= 0) {
-    items[existingIndex] = newItem;
-  } else {
-    items.push(newItem);
-  }
-
-  return items;
-}
 
 /**
  * Adds or updates customerio_geofence_enabled in android/gradle.properties when geofence.enabled is true.
@@ -42,7 +21,7 @@ export const withGeofenceGradleProperties: ConfigPlugin<{
 
   return withGradleProperties(config, (config) => {
     const items = config.modResults as PropertiesItem[];
-    config.modResults = modifyGeofenceGradleProperties(items);
+    config.modResults = enableGradleProperty(items, CUSTOMERIO_GEOFENCE_ENABLED_KEY);
     return config;
   });
 };
