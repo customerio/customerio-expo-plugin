@@ -6,7 +6,7 @@ This guide explains how the test suite is layered and **where new tests should g
 
 | Command                                               | Runs                                                   |
 | ----------------------------------------------------- | ------------------------------------------------------ |
-| `npm test`                                            | All four Jest projects (see below)                     |
+| `npm test`                                            | Both Jest projects (see below)                         |
 | `npm run test:scenarios`                              | Just the fixture-based scenario suite (fast, no setup) |
 | `npm run test-plugin apn` / `npm run test-plugin fcm` | Legacy plugin tests; runs `setup-test-app` first       |
 
@@ -14,19 +14,17 @@ CI runs:
 
 | Workflow                                   | Trigger                                      | Tests                                                                                                                                                                                  |
 | ------------------------------------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test.yml`                                 | every PR + push to `main`/`beta`/`feature/*` | All four Jest projects (parallel jobs)                                                                                                                                                 |
+| `test.yml`                                 | every PR + push to `main`/`beta`/`feature/*` | Both Jest projects (parallel jobs)                                                                                                                                                     |
 | `validate-plugin-compatibility.yml`        | every PR                                     | Latest-Expo smoke: Android, plus an APN build on Xcode 27 that is installed, launched and kept alive on the iOS 27 simulator                                                           |
 | `validate-plugin-compatibility-matrix.yml` | merge to `main` (release) + manual           | Full multi-SDK matrix — real `expo prebuild` + native build; latest iOS on Xcode 27 with the launch check, SDK 54 iOS on Xcode 26 ([policy](.github/IOS-TOOLCHAIN-COMPATIBILITY.md)) |
 | `reusable_build_sample_apps.yml`           | release / sample-app distribution            | Full Android + iOS app builds shipped to Firebase                                                                                                                                      |
 
-## The four Jest projects
+## The two Jest projects
 
 Defined in `jest.config.js`. Each is a separate `displayName` and runs as its own Jest project:
 
 | Project      | Lives in                                        | Purpose                                                                                                                                                                                                                                                                                                                                |
 | ------------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugin`     | `plugin/__tests__/`                             | Tests inside the published plugin package itself                                                                                                                                                                                                                                                                                       |
-| `test-app`   | `test-app/__tests__/`                           | Tests against the dev test-app shell                                                                                                                                                                                                                                                                                                   |
 | `root-tests` | `__tests__/` (excluding `__tests__/scenarios/`) | Legacy mock-heavy unit tests + snapshot tests. Tests under `__tests__/{ios,android}/` snapshot against generated test-app artifacts and require `npm run setup-test-app` to have run first; `__tests__/{utils,workflows}/` is self-contained. Workflow tests may invoke focused Python behavior suites and therefore require Python 3. |
 | `scenarios`  | `__tests__/scenarios/`                          | **Pure-function transformer tests against hand-curated fixtures.** No setup, no mocks. The direction we're moving toward.                                                                                                                                                                                                              |
 
@@ -41,7 +39,7 @@ Run a single project: `npx jest --selectProjects <name>`.
 | A GitHub Actions workflow or its focused validation helper                                                                                    | `__tests__/workflows/`; keep it self-contained and invoke any Python helper suite explicitly                                                       |
 | Native build wiring that mutates a generated file (Podfile target, NSE Xcode setup, MainApplication injection)                                | Scenario test using the relevant fixture (e.g. `__tests__/fixtures/ios/pbxproj/`)                                                                  |
 | A new pod / `AndroidManifest.xml` entry / Gradle dep                                                                                          | Scenario test for the file content. The compatibility matrix already covers "does it actually build" — you do **not** need to add a matrix variant |
-| The plugin's public TypeScript API                                                                                                            | `plugin/__tests__/`                                                                                                                                |
+| The plugin's public TypeScript API                                                                                                            | Update the API report with `npm run generate-api-docs`; `check-api-changes.yml` fails when it is out of date                                       |
 
 If you can express the change as `(input string, options) → output string`, it belongs in **scenarios**. Reach for legacy `__tests__/{ios,android}/` only when the existing test there is what you're updating.
 
