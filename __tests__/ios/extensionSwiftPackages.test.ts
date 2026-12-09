@@ -117,15 +117,16 @@ const buildSetting = (targetName: string, key: string) =>
     .filter(([, c]) => String(c.buildSettings?.PRODUCT_NAME).replace(/"/g, '') === targetName)
     .map(([, c]) => c.buildSettings[key]);
 
-const runWidgetMod = () =>
-  withCioLiveActivityWidgetXcodeProject(config, {
-    props: { iosPath: path.join(mockProjectRoot, 'ios') },
+const runWidgetMod = (expoConfig = config, appleTeamId?: string) =>
+  withCioLiveActivityWidgetXcodeProject(expoConfig, {
+    props: { iosPath: path.join(mockProjectRoot, 'ios'), appleTeamId },
     liveNotifications: { types: [] },
   }) as unknown as Promise<unknown>;
 
-const runNseMod = (provider: 'apn' | 'fcm', useRichPush = true) =>
-  withCioNotificationsXcodeProject(config, {
+const runNseMod = (provider: 'apn' | 'fcm', useRichPush = true, expoConfig = config, appleTeamId?: string) =>
+  withCioNotificationsXcodeProject(expoConfig, {
     iosPath: path.join(mockProjectRoot, 'ios'),
+    appleTeamId,
     pushNotification: {
       provider,
       useRichPush,
@@ -428,5 +429,24 @@ describe('Podfile decision: keep the 4.x extension pod until the extension is li
     setUpProject('vanilla.pbxproj');
 
     expect(notificationServiceLacksPushModule(mockProject)).toBe(false);
+  });
+});
+
+// Expo writes `ios.appleTeamId` to every target on each prebuild, before these mods add theirs, so a
+// target they add on a clean prebuild has only the team they give it.
+describe("extension targets take the app's team", () => {
+  const withTeam = { ...config, ios: { ...config.ios, appleTeamId: 'APPTEAM01' } } as ExpoConfig;
+
+  it.each([
+    ['NotificationService', undefined, () => runNseMod('apn', true, withTeam)],
+    ['NotificationService', 'PLUGINTEAM', () => runNseMod('apn', true, withTeam, 'PLUGINTEAM')],
+    ['CIOLiveActivityWidget', undefined, () => runWidgetMod(withTeam)],
+    ['CIOLiveActivityWidget', 'PLUGINTEAM', () => runWidgetMod(withTeam, 'PLUGINTEAM')],
+  ])('%s gets ios.appleTeamId when the plugin team is %s', async (targetName, _pluginTeam, runMod) => {
+    setUpProject('vanilla.pbxproj');
+
+    await runMod();
+
+    expect(buildSetting(targetName, 'DEVELOPMENT_TEAM')).toEqual(['APPTEAM01', 'APPTEAM01']);
   });
 });
