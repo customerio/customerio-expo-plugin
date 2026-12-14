@@ -1,7 +1,7 @@
 source "https://rubygems.org"
 
 # Security pins for transitive deps (MBL-1688)
-gem 'faraday', '1.10.6'
+gem 'faraday', '~> 2.14', '>= 2.14.3'
 gem 'aws-sdk-s3', '1.208.0'
 gem 'rexml', '3.4.2'
 
