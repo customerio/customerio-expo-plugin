@@ -5,6 +5,7 @@
   "main": "plugin/lib/commonjs/index",
   "module": "plugin/lib/module/index",
   "types": "plugin/lib/typescript/index.d.ts",
+  "type": "commonjs",
   "source": "plugin/src/index",
   "react-native": "plugin/src/index",
   "license": "MIT",
