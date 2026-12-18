@@ -100,12 +100,18 @@
   },
   "dependencies": {
     "find-package-json": "^1.2.0",
-    "semver": "^7.7.2"
+    "semver": "^7.8.6"
   },
   "overrides": {
     "postcss": "^8.5.12",
     "jest-expo": {
       "@xmldom/xmldom": "^0.8.15"
+    },
+    "@microsoft/api-extractor": {
+      "semver": "^7.8.6"
+    },
+    "@rushstack/node-core-library": {
+      "semver": "^7.8.6"
     }
   }
 }
