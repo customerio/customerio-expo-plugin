@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`withCIOIosSwift handleDeeplinkInKilledState placement injects deeplink workaround BEFORE factory.startReactNative on modern Expo Swift templates 1`] = `
 "import Expo

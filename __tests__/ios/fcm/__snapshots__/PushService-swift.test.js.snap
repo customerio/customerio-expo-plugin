@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`Pre-Expo 53 FCM PushService tests Plugin creates expected PushService.swift 1`] = `
 "import Foundation

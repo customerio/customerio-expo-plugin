@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`ios scenarios — addNotificationServiceExtensionToXcodeProject (vanilla pbxproj) emits the expected PBXTargetDependency and PBXContainerItemProxy sections 1`] = `
 "/* Begin PBXTargetDependency section */

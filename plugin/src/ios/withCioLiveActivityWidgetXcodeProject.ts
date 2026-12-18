@@ -153,7 +153,8 @@ export const withCioLiveActivityWidgetXcodeProject: ConfigPlugin<{
       // render them — an app that looks correctly configured and silently never shows an activity.
       // The two config errors above already throw; this makes runtime failures behave the same way.
       throw new Error(
-        `Adding the Customer.io Live Activity widget failed: ${String(error)}`
+        `Adding the Customer.io Live Activity widget failed: ${String(error)}`,
+        { cause: error }
       );
     }
 
