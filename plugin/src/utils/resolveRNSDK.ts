@@ -5,8 +5,6 @@ import * as semver from 'semver';
 const RN_SDK_PACKAGE = 'customerio-reactnative';
 
 export type ResolvedRNSDK = {
-  // Absolute path to the package directory.
-  packageDir: string;
   // Absolute path to package.json inside that directory.
   packageJsonPath: string;
 };
@@ -42,7 +40,6 @@ export function tryResolveRNSDK(fromDir: string): ResolvedRNSDK | null {
     );
     if (fs.existsSync(directPkgJson)) {
       return {
-        packageDir: path.dirname(directPkgJson),
         packageJsonPath: directPkgJson,
       };
     }
@@ -54,7 +51,6 @@ export function tryResolveRNSDK(fromDir: string): ResolvedRNSDK | null {
     );
     if (fallbackPkgJson) {
       return {
-        packageDir: path.dirname(fallbackPkgJson),
         packageJsonPath: fallbackPkgJson,
       };
     }
