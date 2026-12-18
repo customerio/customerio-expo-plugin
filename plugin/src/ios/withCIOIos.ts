@@ -36,10 +36,7 @@ import { withLiveActivityInfoPlist } from './withLiveActivityInfoPlist';
 import { withCioNotificationsXcodeProject } from './withNotificationsXcodeProject';
 import { withRNSDKVersionCheck } from './withRNSDKVersionCheck';
 import { withCocoaPodsBuildCheck } from './withCocoaPodsBuildCheck';
-import {
-  withCioPodfile,
-  withUseFrameworksDeprecationWarning,
-} from './withCioPodfile';
+import { withCioPodfile } from './withCioPodfile';
 import {
   withCioPushDisableGuard,
   withReactNativeFirebaseWarning,
@@ -83,9 +80,6 @@ export function withCIOIos(
 
   if (platformConfig) {
     validateIosOptions(platformConfig);
-  }
-  if (platformConfig?.useFrameworks !== undefined) {
-    config = withUseFrameworksDeprecationWarning(config);
   }
   if (
     platformConfig?.acknowledgedDeepLinkRouting === true &&
