@@ -73,11 +73,8 @@ options, apart from `ios.useFrameworks` (below).
   26.1 has no such option, so update it.
 
 - **`ios.useFrameworks` in the plugin options no longer does anything.** It only set the linkage of
-  the Customer.io pods the plugin added to the extension targets, and it adds none now. Remove it.
-  Early 5.x releases warn while it's set, and later ones drop the option and ignore it. An
-  `app.config.ts` that types the plugin's options with `CustomerIOPluginOptionsIOS` needs the line
-  deleted to compile. Keep setting your app's linkage with `expo-build-properties`
-  (`ios.useFrameworks`), as before.
+  the extension targets' pods, and there are none now. Remove it; prebuild warns while it's set. Keep
+  setting your app's linkage with `expo-build-properties` (`ios.useFrameworks`), as before.
 - **Needs Expo SDK 53 or later.** React Native registers customerio-reactnative's iOS modules from
   0.79, the version in Expo SDK 53. On older SDKs an iOS app can build with those modules missing, so
   the Customer.io SDK does nothing. The plugin now stops with a message on older SDKs, for both

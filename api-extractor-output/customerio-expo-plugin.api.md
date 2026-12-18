@@ -65,6 +65,7 @@ export type CustomerIOPluginOptionsIOS = {
     iosDeploymentTarget?: string;
     appleTeamId?: string;
     appName?: string;
+    useFrameworks?: 'static' | 'dynamic';
     pushNotification?: CustomerIOPluginPushNotificationOptions;
     acknowledgedDeepLinkRouting?: boolean;
     handleNotificationClick?: boolean;

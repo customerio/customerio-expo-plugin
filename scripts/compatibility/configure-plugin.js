@@ -195,6 +195,8 @@ function execute() {
   const buildPropsIndex = findOrAddPlugin(appJson.expo.plugins, EXPO_BUILD_PROPERTIES_PLUGIN, {});
   const buildPropsConfig = appJson.expo.plugins[buildPropsIndex][1];
 
+  // Linkage is expo-build-properties' setting. The plugin's own ios.useFrameworks no longer has any effect.
+  delete cioPluginConfig.ios?.useFrameworks;
   if (IOS_USE_FRAMEWORKS) {
     setNestedProperty(buildPropsConfig, "ios.useFrameworks", IOS_USE_FRAMEWORKS);
   } else {

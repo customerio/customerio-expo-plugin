@@ -5,6 +5,7 @@ import { logger } from '../../plugin/src/utils/logger';
 import type { CustomerIOPluginGeofenceOptions, CustomerIOPluginLocationOptions, CustomerIOPluginOptionsIOS } from '../../plugin/src/types/cio-types';
 
 const mockWithCioPodfile = jest.fn((config: ExpoConfig, _switches?: object) => config);
+const mockWithUseFrameworksDeprecationWarning = jest.fn((config: ExpoConfig) => config);
 const mockWithReactNativeFirebaseWarning = jest.fn((config: ExpoConfig) => config);
 const mockWithCioPushDisableGuard = jest.fn((config: ExpoConfig) => config);
 const mockWithCIOIosSwift = jest.fn((config: ExpoConfig, ..._args: unknown[]) => config);
@@ -43,6 +44,8 @@ jest.mock('../../plugin/src/ios/withRNSDKVersionCheck', () => ({
 jest.mock('../../plugin/src/ios/withCioPodfile', () => ({
   withCioPodfile: (config: ExpoConfig, switches?: object) =>
     mockWithCioPodfile(config, switches),
+  withUseFrameworksDeprecationWarning: (config: ExpoConfig) =>
+    mockWithUseFrameworksDeprecationWarning(config),
 }));
 jest.mock('../../plugin/src/ios/withCIOIosSwift', () => ({
   withCIOIosSwift: (config: ExpoConfig, ...args: unknown[]) =>
@@ -523,6 +526,26 @@ describe('withCIOIos', () => {
         mockConfig
       );
     });
+  });
+});
+
+describe('ios.useFrameworks', () => {
+  const config = { name: 'Test App', slug: 'test-app', sdkVersion: '58.0.0' };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('says it no longer has any effect when set', () => {
+    withCIOIos(config, undefined, { iosPath: '/test/ios', useFrameworks: 'static' });
+
+    expect(mockWithUseFrameworksDeprecationWarning).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing when it is not set', () => {
+    withCIOIos(config, undefined, { iosPath: '/test/ios' });
+
+    expect(mockWithUseFrameworksDeprecationWarning).not.toHaveBeenCalled();
   });
 });
 
