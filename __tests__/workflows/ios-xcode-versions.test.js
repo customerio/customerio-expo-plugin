@@ -111,7 +111,9 @@ describe('iOS Xcode versions in compatibility CI', () => {
     expectXcodeSplit(JSON.parse(iosSetups.jobs.run.with.matrix));
   });
 
-  it('keeps the sample app, an Expo SDK 55 host, on Xcode 26', () => {
+  // The sample app only builds and ships to testers; CI never launches it on the iOS 27
+  // simulator, so it stays on Xcode 26 even on Expo SDK 58.
+  it('keeps the sample app, an Expo SDK 58 host, on Xcode 26', () => {
     const sampleApps = readYaml(SAMPLE_APPS);
     const setupIos = sampleApps.jobs['build-ios-app'].steps.find(
       (step) => step.uses && step.uses.includes('/ios/setup-ios/')
@@ -122,7 +124,7 @@ describe('iOS Xcode versions in compatibility CI', () => {
     const testApp = JSON.parse(
       fs.readFileSync(path.join(root, 'test-app/package.json'), 'utf8')
     );
-    expect(testApp.dependencies.expo).toMatch(/^~?5[4-7]\./);
+    expect(testApp.dependencies.expo).toMatch(/^~?58\./);
   });
 
   it('launches through the shared simulator action', () => {
