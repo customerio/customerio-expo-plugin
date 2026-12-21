@@ -1,6 +1,7 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { CustomerIO } from 'customerio-reactnative';
+import { useEffect } from 'react';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -11,6 +12,13 @@ export const unstable_settings = {
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+
+  // The SDK initializes natively, so Customer.io deep links wait until the app says its router can
+  // take them (Expo Router listens to Linking once mounted). Without this they wait 10 seconds and
+  // then open through the system.
+  useEffect(() => {
+    CustomerIO.setDeepLinkRoutingReady();
+  }, []);
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
