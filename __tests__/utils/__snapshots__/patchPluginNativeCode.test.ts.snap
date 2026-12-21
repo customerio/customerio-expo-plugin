@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`Native SDK Configuration Patching patchNativeSDKInitializer() snapshots Android complete 1`] = `
 "package io.customer.sdk.expo

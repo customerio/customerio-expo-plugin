@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`Expo latest MainApplication tests Plugin injects CIO initializer into MainApplication.kt 1`] = `
 "package io.customer.testbed.expo

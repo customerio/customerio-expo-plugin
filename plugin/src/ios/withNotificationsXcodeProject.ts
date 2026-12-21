@@ -70,7 +70,8 @@ const addNotificationServiceExtension = async (
     // Fail the prebuild. The Podfile mod runs after this one and drops a 4.x project's extension pods,
     // so carrying on would report success for an extension that can't compile, or none at all.
     throw new Error(
-      `Adding the Customer.io Notification Service Extension failed: ${String(error)}`
+      `Adding the Customer.io Notification Service Extension failed: ${String(error)}`,
+      { cause: error }
     );
   }
 };
