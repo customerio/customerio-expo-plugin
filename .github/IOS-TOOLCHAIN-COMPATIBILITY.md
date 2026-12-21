@@ -5,7 +5,8 @@ The plugin's iOS CI runs on two Xcode versions. Which one a job uses depends on 
 | Expo SDK | Xcode | Runner | What the job checks |
 | --- | --- | --- | --- |
 | 58+ (`latest`) | 27.0 | `xcode-27` | prebuild, plugin tests, native build, then install, launch and 10 s survival on the iOS 27 simulator |
-| 54–57 (pinned rows, and the Expo 55 sample app) | 26.6 | `macos-26` | prebuild, plugin tests, native build |
+| 54–57 (pinned rows) | 26.6 | `macos-26` | prebuild, plugin tests, native build |
+| 58 (the sample app in `test-app/`) | 26.6 | `macos-26` | prebuild, plugin tests, native build, upload to testers (never launched on the iOS 27 simulator) |
 
 ## Why the split
 
@@ -49,7 +50,7 @@ on the Xcode 27 preview runner, plus an Expo 57 leg that asserted the known UISc
 Regular CI now does the launches, so the nightly is gone. The Expo 57 leg was dropped. It re-asserted
 a platform rule the plugin cannot change, so a flip would leave nothing to act on. Two things went with
 it:
-- an explicit Expo 57 build: regular CI builds SDK 54 and the SDK 55 sample app;
+- an explicit Expo 57 build: regular CI builds SDK 54 and the SDK 58 sample app;
 - the overnight schedule: upstream changes are now caught by the next PR or release run.
 
 `xcode-27` is a hosted public-preview label (actions/runner-images#14404), so jobs on it can queue

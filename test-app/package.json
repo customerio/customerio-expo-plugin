@@ -9,32 +9,36 @@
     "web": "expo start --web"
   },
   "dependencies": {
-    "@react-navigation/native": "^7.1.8",
     "customerio-reactnative": "8.0.1",
-    "expo": "~55.0.23",
-    "expo-build-properties": "~55.0.13",
-    "expo-constants": "~55.0.16",
-    "expo-haptics": "~55.0.14",
-    "expo-linking": "~55.0.15",
-    "expo-location": "~55.1.9",
-    "expo-router": "~55.0.14",
-    "expo-splash-screen": "~55.0.20",
-    "expo-status-bar": "~55.0.6",
-    "expo-system-ui": "~55.0.17",
-    "expo-web-browser": "~55.0.15",
-    "react": "19.2.0",
-    "react-dom": "19.2.0",
-    "react-native": "0.83.10",
-    "react-native-gesture-handler": "~2.30.0",
-    "react-native-reanimated": "4.2.1",
-    "react-native-safe-area-context": "~5.6.2",
-    "react-native-screens": "~4.23.0",
+    "expo": "~58.1.4",
+    "expo-build-properties": "~58.0.12",
+    "expo-constants": "~58.0.16",
+    "expo-haptics": "~58.0.8",
+    "expo-linking": "~58.0.17",
+    "expo-location": "~58.0.24",
+    "expo-router": "~58.1.1",
+    "expo-splash-screen": "~58.0.15",
+    "expo-status-bar": "~58.0.6",
+    "expo-system-ui": "~58.0.7",
+    "expo-web-browser": "~58.1.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
     "react-native-web": "~0.21.0",
-    "react-native-worklets": "0.7.4"
+    "react-native-worklets": "0.13.3"
   },
   "devDependencies": {
-    "@types/react": "~19.2.2",
-    "typescript": "~5.9.2"
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.18"
+    }
+  }
 }

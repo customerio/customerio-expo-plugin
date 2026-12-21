@@ -1,5 +1,4 @@
-import { useFocusEffect } from '@react-navigation/native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Image, Linking, StyleSheet } from 'react-native';
 import ParallaxScrollView from '../components/parallax-scroll-view';
