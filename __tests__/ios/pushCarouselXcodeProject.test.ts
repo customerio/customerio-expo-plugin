@@ -240,8 +240,10 @@ describe('push carousel extension, through the real mods', () => {
     setUpProject('vanilla.pbxproj');
     await (withCioPushCarousel(config, props) as unknown as Promise<unknown>);
     writeAndReopen();
-    const [, target] = objectsOf('PBXNativeTarget').find(([, entry]) => unquote(entry.name) === TARGET)!;
+    const [uuid, target] = objectsOf('PBXNativeTarget').find(([, entry]) => unquote(entry.name) === TARGET)!;
     target.name = TARGET;
+    // node-xcode finds a target by its comment, which CocoaPods rewrites with the name.
+    mockProject.hash.project.objects.PBXNativeTarget[`${uuid}_comment`] = TARGET;
 
     await (withCioPushCarousel(config, props) as unknown as Promise<unknown>);
 
