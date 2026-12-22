@@ -18,7 +18,6 @@ import {
   addAppExtensionTarget,
   appGroupEntitlementsPlist,
   hasNativeTarget,
-  nativeTargetKey,
 } from './appExtensionTarget';
 
 const PLIST_FILENAME = `${CIO_PUSH_CAROUSEL_TARGET_NAME}-Info.plist`;
@@ -175,11 +174,7 @@ function applyAppGroupIdToViewController(
   );
 }
 
-/**
- * Registers the carousel extension target. Later prebuilds give the existing target the current bundle
- * id and team instead: Expo moves the app to a changed `ios.bundleIdentifier` on every prebuild, an
- * extension's bundle id has to start with the app's, and EAS prepares credentials for the current one.
- */
+/** Registers the carousel extension target, unless an earlier prebuild already did. */
 export function addPushCarouselExtensionToXcodeProject(
   xcodeProject: XcodeProject,
   options: {
@@ -187,9 +182,7 @@ export function addPushCarouselExtensionToXcodeProject(
     bundleIdentifier: string;
   }
 ): void {
-  const targetKey = nativeTargetKey(xcodeProject, CIO_PUSH_CAROUSEL_TARGET_NAME);
-  if (targetKey) {
-    updateSigning(xcodeProject, targetKey, options);
+  if (hasNativeTarget(xcodeProject, CIO_PUSH_CAROUSEL_TARGET_NAME)) {
     return;
   }
 
@@ -211,24 +204,4 @@ export function addPushCarouselExtensionToXcodeProject(
       CODE_SIGN_ENTITLEMENTS: `${CIO_PUSH_CAROUSEL_TARGET_NAME}/${ENTITLEMENTS_FILENAME}`,
     },
   });
-}
-
-/** Sets the bundle id, and the team when there is one, the way `addAppExtensionTarget` first wrote them. */
-function updateSigning(
-  xcodeProject: XcodeProject,
-  targetKey: string,
-  { appleTeamId, bundleIdentifier }: { appleTeamId?: string; bundleIdentifier: string }
-): void {
-  const objects = xcodeProject.hash.project.objects;
-  const list = objects.XCConfigurationList[objects.PBXNativeTarget[targetKey].buildConfigurationList];
-  for (const { value } of list.buildConfigurations as { value: string }[]) {
-    const buildSettings = objects.XCBuildConfiguration[value].buildSettings;
-    buildSettings.PRODUCT_BUNDLE_IDENTIFIER = `"${bundleIdentifier}"`;
-    if (appleTeamId) {
-      buildSettings.DEVELOPMENT_TEAM = appleTeamId;
-    }
-  }
-  if (appleTeamId) {
-    xcodeProject.addTargetAttribute('DevelopmentTeam', appleTeamId, { uuid: targetKey });
-  }
 }

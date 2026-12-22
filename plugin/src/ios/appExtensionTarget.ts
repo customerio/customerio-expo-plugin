@@ -34,17 +34,6 @@ export function hasNativeTarget(
   );
 }
 
-/** The key of the target named `targetName`, written quoted or not (see `hasNativeTarget`). */
-export function nativeTargetKey(
-  xcodeProject: XcodeProject,
-  targetName: string
-): string | null {
-  return (
-    xcodeProject.findTargetKey(targetName) ??
-    xcodeProject.findTargetKey(`"${targetName}"`)
-  );
-}
-
 /**
  * Registers an app extension target in the parsed Xcode project: a group for its folder under the
  * project's top-level group, the target itself (the `xcode` library also embeds it in the host

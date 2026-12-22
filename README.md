@@ -195,10 +195,6 @@ Group, so EAS Build can create its credentials and App Group capability. It does
 `com.apple.security.application-groups` in its `entitlements`. If you sign the app yourself, the
 extension needs a provisioning profile with the same App Group as the app and `NotificationService`.
 
-In a project whose `ios` folder you keep, each prebuild moves the extension to the app's current
-bundle id, and to its team when one is set, so switching `ios.bundleIdentifier` between builds needs
-no clean prebuild.
-
 The SDK registers the carousel's notification category (`io.customer.push.carousel.v1`) alongside
 the app's own. If your app replaces its notification categories later, include that one. Devices
 show the message's ordinary push until the app has launched once with carousels on. A tap on a card

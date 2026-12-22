@@ -236,36 +236,17 @@ describe('push carousel extension, through the real mods', () => {
     }
   );
 
-  // Expo moves the app target to a changed bundle id on every prebuild. An extension left on the old id
-  // can't be embedded, and EAS prepares credentials for the new one. CocoaPods rewrites target names unquoted.
-  it.each([
-    ['as node-xcode writes it', `"${TARGET}"`],
-    ['as CocoaPods rewrites it', TARGET],
-  ])(
-    "moves an existing extension named %s to the app's new bundle id and team",
-    async (_, writtenName) => {
-      setUpProject('vanilla.pbxproj');
-      await (withCioPushCarousel(config, { ...props, appleTeamId: 'OLDTEAM01' }) as unknown as Promise<unknown>);
-      writeAndReopen();
-      const [uuid, target] = objectsOf('PBXNativeTarget').find(([, entry]) => unquote(entry.name) === TARGET)!;
-      target.name = writtenName;
+  it('keeps one extension on a second prebuild after CocoaPods rewrites its name unquoted', async () => {
+    setUpProject('vanilla.pbxproj');
+    await (withCioPushCarousel(config, props) as unknown as Promise<unknown>);
+    writeAndReopen();
+    const [, target] = objectsOf('PBXNativeTarget').find(([, entry]) => unquote(entry.name) === TARGET)!;
+    target.name = TARGET;
 
-      await (withCioPushCarousel(
-        { ...config, ios: { ...config.ios, bundleIdentifier: 'com.test.app.staging' } },
-        { ...props, appleTeamId: 'NEWTEAM01' }
-      ) as unknown as Promise<unknown>);
+    await (withCioPushCarousel(config, props) as unknown as Promise<unknown>);
 
-      expect(targetNames().filter((name) => name === TARGET)).toHaveLength(1);
-      const settings = buildSettingsOf(TARGET);
-      expect(settings.length).toBeGreaterThan(0);
-      settings.forEach((buildSettings) => {
-        expect(unquote(buildSettings.PRODUCT_BUNDLE_IDENTIFIER)).toBe(`com.test.app.staging.${TARGET}`);
-        expect(buildSettings.DEVELOPMENT_TEAM).toBe('NEWTEAM01');
-      });
-      const attributes = mockProject.getFirstProject().firstProject.attributes.TargetAttributes;
-      expect(attributes[uuid].DevelopmentTeam).toBe('NEWTEAM01');
-    }
-  );
+    expect(targetNames().filter((name) => name === TARGET)).toHaveLength(1);
+  });
 
   it('stops the iOS prebuild when ios.bundleIdentifier is missing', async () => {
     setUpProject('vanilla.pbxproj');
