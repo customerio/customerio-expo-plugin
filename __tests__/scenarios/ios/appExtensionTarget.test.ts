@@ -43,3 +43,34 @@ describe('ios scenarios — extension targets without appleTeamId', () => {
     expect(written.match(/DevelopmentTeam = HOSTTEAM1;/g)).toHaveLength(1);
   });
 });
+
+describe.each(generators)('ios scenarios — %s in an app with its own Copy Files phase', (name, addTarget) => {
+  // node-xcode embeds a new extension in the project's first phase named "Copy Files", whatever it copies.
+  it.each([
+    ['into Frameworks', 'frameworks', undefined, 0],
+    ['into a PlugIns subfolder', 'app_extension', '"Vendor"', 0],
+    ['into PlugIns on install builds only', 'app_extension', undefined, 1],
+  ])("is embedded in the app's PlugIns folder when that phase copies %s", (_case, folderType, subfolder, installOnly) => {
+    const project = xcode.project(getFixturePath('ios/pbxproj', 'vanilla.pbxproj'));
+    project.parseSync();
+    const app = project.getFirstTarget();
+    const own = project.addBuildPhase([], 'PBXCopyFilesBuildPhase', 'Copy Files', app.uuid, folderType, subfolder);
+    own.buildPhase.runOnlyForDeploymentPostprocessing = installOnly;
+
+    addTarget(project);
+
+    expect(own.buildPhase.files).toEqual([]);
+    const objects = project.hash.project.objects;
+    const added = app.firstTarget.buildPhases
+      .filter(({ value }: { value: string }) => value !== own.uuid)
+      .map(({ value }: { value: string }) => objects.PBXCopyFilesBuildPhase[value])
+      .filter(Boolean);
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({
+      dstPath: '""',
+      dstSubfolderSpec: 13,
+      runOnlyForDeploymentPostprocessing: 0,
+      files: [{ comment: `${name}.appex in Copy Files` }],
+    });
+  });
+});

@@ -72,6 +72,7 @@ export function addAppExtensionTarget(
     targetName,
     options.bundleIdentifier
   );
+  embedInHostPlugIns(xcodeProject, target.pbxNativeTarget.productReference);
 
   xcodeProject.addBuildPhase(
     options.sourceFiles,
@@ -116,6 +117,34 @@ export function addAppExtensionTarget(
     xcodeProject.addTargetAttribute('DevelopmentTeam', appleTeamId, target);
     xcodeProject.addTargetAttribute('DevelopmentTeam', appleTeamId);
   }
+}
+
+type CopyFilesPhase = { files: { value: string }[] };
+
+/**
+ * `addTarget` gives the host app a new Copy Files phase that copies into its PlugIns folder, then
+ * embeds the extension in the project's first phase named "Copy Files", which can belong to another
+ * target or copy somewhere else. This moves the extension into the phase made for it.
+ */
+function embedInHostPlugIns(
+  xcodeProject: XcodeProject,
+  productReference: string
+): void {
+  const objects = xcodeProject.hash.project.objects;
+  const copyPhases: Record<string, CopyFilesPhase> =
+    objects.PBXCopyFilesBuildPhase;
+  const hostPhases: { value: string }[] =
+    xcodeProject.getFirstTarget().firstTarget.buildPhases;
+  const ownPhase = copyPhases[hostPhases[hostPhases.length - 1].value];
+  const isProduct = (file: { value: string }) =>
+    objects.PBXBuildFile[file.value]?.fileRef === productReference;
+  const holder = Object.values(copyPhases).find(
+    (phase) => typeof phase === 'object' && phase.files.some(isProduct)
+  ) as CopyFilesPhase;
+
+  const file = holder.files.find(isProduct) as { value: string };
+  holder.files = holder.files.filter((entry) => entry !== file);
+  ownPhase.files.push(file);
 }
 
 /** Entitlements that give a target the App Group it shares with the host app. */
