@@ -1,6 +1,7 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const xcode = require('xcode');
 import { addLiveActivityWidgetToXcodeProject } from '../../../plugin/src/ios/withCioLiveActivityWidgetXcodeProject';
+import { addPushCarouselExtensionToXcodeProject } from '../../../plugin/src/ios/withCioPushCarouselXcodeProject';
 import { addNotificationServiceExtensionToXcodeProject } from '../../../plugin/src/ios/withNotificationsXcodeProject';
 import { getFixturePath } from '../../utils';
 
@@ -22,6 +23,13 @@ const generators: [string, (project: Project) => void][] = [
     (project) =>
       addLiveActivityWidgetToXcodeProject(project, {
         bundleIdentifier: BUNDLE_ID,
+      }),
+  ],
+  [
+    'CIOPushCarouselExtension',
+    (project) =>
+      addPushCarouselExtensionToXcodeProject(project, {
+        bundleIdentifier: `${BUNDLE_ID}.CIOPushCarouselExtension`,
       }),
   ],
 ];

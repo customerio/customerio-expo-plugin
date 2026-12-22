@@ -538,6 +538,20 @@ export type RichPushConfig = {
 };
 
 /**
+ * Push carousels (iOS): push notifications with several cards, each with its own image and link.
+ * Android needs no option; the SDK draws carousels there on its own.
+ * @public
+ */
+export type CustomerIOPluginPushCarouselOptions = {
+  /**
+   * Adds the `CIOPushCarouselExtension` Notification Content Extension target that draws carousels.
+   * Requires `ios.pushNotification.appGroupId`: the extension passes the tapped card to the app
+   * through that App Group. Devices show the message's ordinary push while this is off.
+   */
+  enabled?: boolean;
+};
+
+/**
  * Push notification configuration options
  * @public
  */
@@ -573,12 +587,15 @@ export type CustomerIOPluginPushNotificationOptions = {
   env?: RichPushConfig;
 
   /**
-   * iOS App Group identifier shared between the host app and the Notification Service Extension.
+   * iOS App Group identifier shared between the host app and the Notification Service Extension
+   * (and the push carousel extension, when `carousel` is enabled).
    * When set, `.appGroupId(...)` is injected into the MessagingPushConfigBuilder, the identifier
    * is added to the host app entitlements, and an NSE entitlements file is written.
    * When omitted, the native SDK handles group discovery on its own and no entitlements are added.
    */
   appGroupId?: string;
+
+  carousel?: CustomerIOPluginPushCarouselOptions;
 
   /**
    * Host the Notification Service Extension sends delivery metrics to, for routing them through your

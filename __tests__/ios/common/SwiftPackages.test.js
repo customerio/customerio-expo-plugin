@@ -15,6 +15,7 @@ const provider = push?.provider;
 // workflows' default config turn them all on.
 const richPush = push?.useRichPush === true;
 const liveActivities = isLiveNotificationsEnabled(plugin.liveNotifications, plugin.config);
+const carousel = push?.carousel?.enabled === true;
 
 const project = xcode.project(pbxprojPath);
 project.parseSync();
@@ -49,7 +50,7 @@ test("customerio-ios is referenced once, up to the next major from the installed
     const references = entries("XCRemoteSwiftPackageReference").filter(([, r]) =>
         unquote(r.repositoryURL) === "https://github.com/customerio/customerio-ios.git"
     );
-    expect(references).toHaveLength(richPush || liveActivities ? 1 : 0);
+    expect(references).toHaveLength(richPush || liveActivities || carousel ? 1 : 0);
     if (references.length === 0) {
         return;
     }
@@ -67,6 +68,7 @@ test("the extensions link the Customer.io products they import, once each", () =
     expect(linkedProducts("CIOLiveActivityWidget")).toEqual(
         liveActivities ? [`LiveActivities_Attributes @ ${cio}`, `LiveActivities_Templates @ ${cio}`] : undefined
     );
+    expect(linkedProducts("CIOPushCarouselExtension")).toEqual(carousel ? [`MessagingPushCarousel @ ${cio}`] : undefined);
 });
 
 // customerio-reactnative's pod brings the Customer.io SDK, and FirebaseMessaging for `fcm`. With useFirebaseFromApp,

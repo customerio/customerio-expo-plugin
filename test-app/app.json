@@ -135,6 +135,9 @@
               "provider": "apn",
               "useRichPush": true,
               "appGroupId": "group.io.customer.testbed.expo.apn.cio",
+              "carousel": {
+                "enabled": true
+              },
               "handleDeeplinkInKilledState": true,
               "autoTrackPushEvents": true,
               "autoFetchDeviceToken": true,

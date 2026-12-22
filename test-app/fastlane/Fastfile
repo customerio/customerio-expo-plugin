@@ -88,6 +88,13 @@ platform :ios do
       profile: ENV["sigh_io.customer.testbed.expo.apn.CIOLiveActivityWidget_adhoc_profile-path"]
     )
 
+    # The push carousel content extension the plugin generates (CIO_PUSH_CAROUSEL_TARGET_NAME).
+    update_project_provisioning(
+      xcodeproj: xcodeproj_path,
+      target_filter: "CIOPushCarouselExtension",
+      profile: ENV["sigh_io.customer.testbed.expo.apn.CIOPushCarouselExtension_adhoc_profile-path"]
+    )
+
     update_project_team(
       path: xcodeproj_path,
       teamid: "2YC97BQN3N"

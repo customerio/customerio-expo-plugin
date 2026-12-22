@@ -83,6 +83,11 @@ export type CustomerIOPluginProperties = {
 };
 
 // @public
+export type CustomerIOPluginPushCarouselOptions = {
+    enabled?: boolean;
+};
+
+// @public
 export type CustomerIOPluginPushNotificationOptions = {
     provider?: 'apn' | 'fcm';
     googleServicesFile?: string;
@@ -95,6 +100,7 @@ export type CustomerIOPluginPushNotificationOptions = {
     handleDeeplinkInKilledState?: boolean;
     env?: RichPushConfig;
     appGroupId?: string;
+    carousel?: CustomerIOPluginPushCarouselOptions;
     apiHost?: string;
 };
 

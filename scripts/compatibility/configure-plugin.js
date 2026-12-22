@@ -125,6 +125,7 @@ function execute() {
       pushNotification: {
         useRichPush: true,
         appGroupId: "group.io.customer.testbed.expo.apn.cio",
+        carousel: { enabled: true },
         handleDeeplinkInKilledState: true,
       },
     };

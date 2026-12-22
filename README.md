@@ -161,6 +161,52 @@ and URL-subscription pipeline. The plugin does not edit customer-owned routing f
 
 After disabling Live Notifications in a previously generated iOS project, run `npx expo prebuild --clean --platform ios`. An incremental prebuild stops with this instruction so it cannot leave the generated widget target or linked Live Activities code behind.
 
+## Push carousels
+
+A push carousel is one push notification with several cards, each with its own image and, optionally,
+its own link. Android draws carousels with no setup. On iOS, a Notification Content Extension draws
+them. Turn it on and set the App Group the app shares with its extensions:
+
+```json
+{
+  "ios": {
+    "pushNotification": {
+      "useRichPush": true,
+      "appGroupId": "group.com.example.app.cio",
+      "carousel": { "enabled": true }
+    }
+  }
+}
+```
+
+Prebuild then adds a `CIOPushCarouselExtension` target with the bundle id
+`<ios.bundleIdentifier>.CIOPushCarouselExtension`, gives it and the app the App Group, and links the
+Customer.io iOS SDK's `MessagingPushCarousel` Swift package product into it. Prebuild stops if
+`appGroupId` is missing, because the extension passes the tapped card to the app through it. It also
+stops when the installed `customerio-reactnative` uses a Customer.io iOS SDK older than 5.7.0, which
+has no carousel product. If you already set an App Group for rich push, use that one: the app,
+`NotificationService` and the carousel extension share it. With `useRichPush`, card images download
+when the push arrives; without it, when the carousel opens.
+
+The plugin adds the extension to `extra.eas.build.experimental.ios.appExtensions`, with its App
+Group, so EAS Build can create its credentials and App Group capability. It doesn't add
+`NotificationService` there: with EAS Build, list it yourself (bundle id
+`<ios.bundleIdentifier>.richpush`) with the same App Group under
+`com.apple.security.application-groups` in its `entitlements`. If you sign the app yourself, the
+extension needs a provisioning profile with the same App Group as the app and `NotificationService`.
+
+In a project whose `ios` folder you keep, each prebuild moves the extension to the app's current
+bundle id, and to its team when one is set, so switching `ios.bundleIdentifier` between builds needs
+no clean prebuild.
+
+The SDK registers the carousel's notification category (`io.customer.push.carousel.v1`) alongside
+the app's own. If your app replaces its notification categories later, include that one. Devices
+show the message's ordinary push until the app has launched once with carousels on. A tap on a card
+opens that card's link, or the message's link when the card has none, and records an open with the
+card. A tap elsewhere opens the message's link.
+
+After turning carousels off in a previously generated iOS project, run `npx expo prebuild --clean --platform ios`. An incremental prebuild stops with this instruction so it cannot leave the generated extension behind.
+
 ## Silent push
 
 A Customer.io silent push shows nothing. It wakes the app and hands your handler the key/value data
