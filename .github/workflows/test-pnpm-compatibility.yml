@@ -58,7 +58,25 @@ jobs:
           mkdir -p "$stubs"
           printf '#!/bin/sh\necho "Xcode %s"\necho "Build version 17A324"\n' "$FAKE_XCODE_VERSION" > "$stubs/xcodebuild"
           printf '#!/bin/sh\ncommand "$@"\n' > "$stubs/command"
-          chmod +x "$stubs/xcodebuild" "$stubs/command"
+          # Expo SDK 57+ (ExpoModulesJSI) compiles a placeholder dylib during
+          # pod install with `xcrun --sdk macosx clang`, so CocoaPods detects
+          # a dynamic xcframework. Build it with LLVM clang + lld instead,
+          # which emit a real Mach-O dylib on Linux. Anything else exits 1.
+          cat > "$stubs/xcrun" <<'EOF'
+          #!/bin/sh
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              --sdk|-sdk) shift 2 ;;
+              clang) shift; exec clang --target=arm64-apple-macos11 -fuse-ld=lld -nostdlib "$@" ;;
+              *) break ;;
+            esac
+          done
+          echo "xcrun stub: unsupported invocation: $*" >&2
+          exit 1
+          EOF
+          chmod +x "$stubs/xcodebuild" "$stubs/command" "$stubs/xcrun"
+          # Ubuntu's lld package matches the default clang's LLVM version.
+          sudo apt-get install -y --no-install-recommends lld
           echo "$stubs" >> "$GITHUB_PATH"
 
       - name: Install root dependencies
