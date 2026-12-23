@@ -164,8 +164,9 @@ After disabling Live Notifications in a previously generated iOS project, run `n
 ## Push carousels
 
 A push carousel is one push notification with several cards, each with its own image and, optionally,
-its own link. Android draws carousels with no setup. On iOS, a Notification Content Extension draws
-them. Turn it on and set the App Group the app shares with its extensions:
+its own link. It needs customerio-reactnative 8.3.0 or later on both platforms. Android draws
+carousels with no setup. On iOS, a Notification Content Extension draws them. Turn it on and set the
+App Group the app shares with its extensions:
 
 ```json
 {
@@ -200,6 +201,10 @@ the app's own. If your app replaces its notification categories later, include t
 show the message's ordinary push until the app has launched once with carousels on. A tap on a card
 opens that card's link, or the message's link when the card has none, and records an open with the
 card. A tap elsewhere opens the message's link.
+
+On Expo SDK 57 and earlier, push links don't reach JavaScript when the iOS app was closed.
+`handleDeeplinkInKilledState` works around that, but it knows only the message's own link, so it can't
+open the card's. Expo SDK 58 and later use the scene lifecycle and get the card's link.
 
 After turning carousels off in a previously generated iOS project, run `npx expo prebuild --clean --platform ios`. An incremental prebuild stops with this instruction so it cannot leave the generated extension behind.
 
