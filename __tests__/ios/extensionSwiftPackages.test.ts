@@ -152,6 +152,17 @@ describe('Live Activity widget Swift package', () => {
     ]);
   });
 
+  it("gives the widget the app's ios.version over the root version", async () => {
+    setUpProject('vanilla.pbxproj');
+
+    await runWidgetMod({ ...config, ios: { ...config.ios, version: '4.5.6' } });
+
+    const name = 'CIOLiveActivityWidget';
+    expect(fs.readFileSync(path.join(mockProjectRoot, 'ios', name, `${name}-Info.plist`), 'utf8')).toContain(
+      '<string>4.5.6</string>'
+    );
+  });
+
   // A widget an earlier plugin version generated linked Customer.io pods. The upgrade adds the Swift
   // package to that same target and leaves what the app changed on it alone.
   it('adds the package to a widget target an earlier plugin version created, keeping its settings', async () => {

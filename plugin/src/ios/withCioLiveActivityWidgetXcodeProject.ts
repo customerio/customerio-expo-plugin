@@ -98,7 +98,9 @@ export const withCioLiveActivityWidgetXcodeProject: ConfigPlugin<{
   buildOptions?: CustomerIOPluginLiveNotificationsOptions;
 }> = (configOuter, { props, liveNotifications, buildOptions }) => {
   return withXcodeProject(configOuter, async (config) => {
-    const { modRequest, ios, version: bundleShortVersion } = config;
+    const { modRequest, ios } = config;
+    // The same order Expo uses for the app, whose version the extension's has to match.
+    const bundleShortVersion = ios?.version || config.version;
     // Expo writes `ios.appleTeamId` to every target on each prebuild, but before this mod adds its own,
     // so a new widget reaches it only on the next prebuild. Taking it first keeps the widget on the
     // app's team from the start.

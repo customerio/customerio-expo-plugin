@@ -74,9 +74,9 @@ const setUpProject = (fixture: string) => {
  * Runs the real carousel and NotificationService mods in the order a prebuild does: the plugin adds
  * the carousel's mod after NotificationService's, and Expo runs the last mod added first.
  */
-const prebuild = async () => {
-  await (withCioPushCarousel(config, props) as unknown as Promise<unknown>);
-  await (withCioNotificationsXcodeProject(config, props) as unknown as Promise<unknown>);
+const prebuild = async (expoConfig = config) => {
+  await (withCioPushCarousel(expoConfig, props) as unknown as Promise<unknown>);
+  await (withCioNotificationsXcodeProject(expoConfig, props) as unknown as Promise<unknown>);
 };
 
 /** Writes the project to disk and parses it again, so the next run sees the names node-xcode wrote. */
@@ -185,6 +185,19 @@ describe('push carousel extension, through the real mods', () => {
     expect(plist).toContain('<string>1.2.3</string>');
     expect(plist).toContain('<string>42</string>');
     expect(fs.readFileSync(path.join(dir, `${TARGET}.entitlements`), 'utf8')).toContain(APP_GROUP);
+  });
+
+  // Expo gives the app `ios.version` when it's set, and an extension's version has to match its app's.
+  it("gives both push extensions the app's ios.version over the root version", async () => {
+    setUpProject('vanilla.pbxproj');
+
+    await prebuild({ ...config, ios: { ...config.ios, version: '4.5.6' } });
+
+    for (const target of [TARGET, 'NotificationService']) {
+      const plist = fs.readFileSync(path.join(mockProjectRoot, 'ios', target, `${target}-Info.plist`), 'utf8');
+      expect(plist).toContain('<string>4.5.6</string>');
+      expect(plist).not.toContain('<string>1.2.3</string>');
+    }
   });
 
   // Each run starts from the file the previous one wrote, so it sees the quoted names node-xcode writes.

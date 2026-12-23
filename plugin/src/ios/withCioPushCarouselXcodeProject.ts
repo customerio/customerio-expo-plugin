@@ -96,7 +96,7 @@ export const withCioPushCarousel: ConfigPlugin<CustomerIOPluginOptionsIOS> = (
         )
         .replace(
           BUNDLE_SHORT_VERSION_TEMPLATE_REGEX,
-          xcodeConfig.version || DEFAULT_BUNDLE_SHORT_VERSION
+          xcodeConfig.ios?.version || xcodeConfig.version || DEFAULT_BUNDLE_SHORT_VERSION
         )
     );
     FileManagement.writeFile(
