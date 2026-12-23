@@ -1,3 +1,9 @@
+## [5.1.0](https://github.com/customerio/customerio-expo-plugin/compare/5.0.4...5.1.0) (2026-12-23)
+
+### Features
+
+* **ios:** support push carousels ([#480](https://github.com/customerio/customerio-expo-plugin/issues/480)) ([c9959d4](https://github.com/customerio/customerio-expo-plugin/commit/c9959d4db8bf2008834930cf768ab5a265bc3d05))
+
 ## [5.0.4](https://github.com/customerio/customerio-expo-plugin/compare/5.0.3...5.0.4) (2026-12-03)
 
 ### Bug Fixes
