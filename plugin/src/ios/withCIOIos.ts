@@ -33,6 +33,10 @@ import { withFirebaseInstallationIdInfoPlist } from './withFirebaseInstallationI
 import { withGeofenceAppDelegate } from './withGeofenceAppDelegate';
 import { withGoogleServicesJsonFile } from './withGoogleServicesJsonFile';
 import { withLiveActivityInfoPlist } from './withLiveActivityInfoPlist';
+import {
+  withCioPushCarousel,
+  withCioPushCarouselDisableGuard,
+} from './withCioPushCarouselXcodeProject';
 import { withCioNotificationsXcodeProject } from './withNotificationsXcodeProject';
 import { withRNSDKVersionCheck } from './withRNSDKVersionCheck';
 import { withCocoaPodsBuildCheck } from './withCocoaPodsBuildCheck';
@@ -63,9 +67,13 @@ export function withCIOIos(
     liveNotifications,
     sdkConfig
   );
+  const pushCarouselEnabled =
+    platformConfig?.pushNotification?.carousel?.enabled === true;
 
   config = withCocoaPodsBuildCheck(config);
-  config = withRNSDKVersionCheck(config);
+  config = withRNSDKVersionCheck(config, {
+    pushCarousel: pushCarouselEnabled,
+  });
 
   // The push provider, location, geofence and Live Notifications reach iOS as Podfile switches that
   // tell the customerio-reactnative podspec which Customer.io modules to link. Written on every
@@ -204,6 +212,14 @@ export function withCIOIos(
     });
   } else {
     config = withCioLiveActivityDisableGuard(config);
+  }
+
+  // Runs whether or not push is configured, so removing push on a project that had carousels also
+  // stops at the clean-prebuild guard.
+  if (pushCarouselEnabled) {
+    config = withCioPushCarousel(config, platformConfig);
+  } else {
+    config = withCioPushCarouselDisableGuard(config);
   }
 
   // Geofence requires the iOS AppDelegate background-delivery bootstrap so cold-wake

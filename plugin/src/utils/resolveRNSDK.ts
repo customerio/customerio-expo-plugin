@@ -89,6 +89,22 @@ export function assertRNSDKUsesSwiftPackages(fromDir: string): void {
   }
 }
 
+// First customerio-ios release with the `MessagingPushCarousel` product the carousel extension links.
+export const MIN_IOS_SDK_VERSION_FOR_PUSH_CAROUSELS = '5.7.0';
+
+// Stops prebuild when carousels are on and the installed customerio-reactnative builds against an iOS
+// SDK without them. Otherwise Xcode fails only later, when it can't find the extension's product.
+export function assertIOSSDKSupportsPushCarousels(fromDir: string): void {
+  const iosVersion = readCustomerIOiOSVersion(fromDir);
+  if (semver.lt(iosVersion, MIN_IOS_SDK_VERSION_FOR_PUSH_CAROUSELS)) {
+    throw new Error(
+      `Push carousels need the Customer.io iOS SDK ${MIN_IOS_SDK_VERSION_FOR_PUSH_CAROUSELS} or later, but ` +
+        `${RN_SDK_PACKAGE} ${tryReadRNSDKVersion(fromDir)} uses ${iosVersion}. Update ${RN_SDK_PACKAGE}, or turn ` +
+        `off ios.pushNotification.carousel.`
+    );
+  }
+}
+
 // The exact customerio-ios version the installed customerio-reactnative builds against, read from
 // its package.json (`"cioNativeiOSSdkVersion": "= 5.3.1"` -> `5.3.1`). The extensions the plugin
 // generates must link this same version: the app's pods and the app's own project resolve

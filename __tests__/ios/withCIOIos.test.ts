@@ -17,6 +17,8 @@ const mockWithLiveActivityInfoPlist = jest.fn((config: ExpoConfig) => config);
 const mockWithCioLiveActivityWidgetXcodeProject = jest.fn((config: ExpoConfig) => config);
 const mockWithCioLiveActivityDisableGuard = jest.fn((config: ExpoConfig) => config);
 const mockWithLiveActivityUrlRoutingWarning = jest.fn((config: ExpoConfig) => config);
+const mockWithCioPushCarousel = jest.fn((config: ExpoConfig, _props?: CustomerIOPluginOptionsIOS) => config);
+const mockWithCioPushCarouselDisableGuard = jest.fn((config: ExpoConfig) => config);
 const mockWithEntitlementsPlist = jest.fn((config: ExpoConfig, callback: (c: unknown) => unknown) => {
   callback({ ios: { bundleIdentifier: 'com.test.app' }, modResults: {} });
   return config;
@@ -76,6 +78,12 @@ jest.mock('../../plugin/src/ios/withCioLiveActivityWidgetXcodeProject', () => ({
     mockWithCioLiveActivityWidgetXcodeProject(config),
   withCioLiveActivityDisableGuard: (config: ExpoConfig) =>
     mockWithCioLiveActivityDisableGuard(config),
+}));
+jest.mock('../../plugin/src/ios/withCioPushCarouselXcodeProject', () => ({
+  withCioPushCarousel: (config: ExpoConfig, props?: CustomerIOPluginOptionsIOS) =>
+    mockWithCioPushCarousel(config, props),
+  withCioPushCarouselDisableGuard: (config: ExpoConfig) =>
+    mockWithCioPushCarouselDisableGuard(config),
 }));
 jest.mock('../../plugin/src/ios/withLiveActivityUrlRoutingWarning', () => ({
   withLiveActivityUrlRoutingWarning: (config: ExpoConfig) =>
@@ -654,5 +662,35 @@ describe('NSE apiHost falls back to config.apiHost', () => {
         apiHost: 'proxy.example.com/v1',
       }) })
     );
+  });
+});
+
+describe('push carousels', () => {
+  const config: ExpoConfig = { name: 'Test App', slug: 'test-app', sdkVersion: '53.0.0' };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('adds the carousel extension when carousels are enabled', () => {
+    const props: CustomerIOPluginOptionsIOS = {
+      iosPath: 'ios',
+      pushNotification: { appGroupId: 'group.com.test.app.cio', carousel: { enabled: true } },
+    };
+
+    withCIOIos(config, undefined, props);
+
+    expect(mockWithCioPushCarousel).toHaveBeenCalledWith(config, props);
+    expect(mockWithCioPushCarouselDisableGuard).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['carousels are off', { iosPath: 'ios', pushNotification: {} }],
+    ['push is removed', { iosPath: 'ios' }],
+  ])('guards against a leftover carousel extension when %s', (_case, props) => {
+    withCIOIos(config, undefined, props as CustomerIOPluginOptionsIOS);
+
+    expect(mockWithCioPushCarousel).not.toHaveBeenCalled();
+    expect(mockWithCioPushCarouselDisableGuard).toHaveBeenCalledWith(config);
   });
 });

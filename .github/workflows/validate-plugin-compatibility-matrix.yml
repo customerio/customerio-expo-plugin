@@ -202,7 +202,7 @@ jobs:
           settings-json-path: ${{ runner.temp }}/build-settings.json
 
       # Building the app scheme builds the extensions it embeds. Check the project was updated in place, CocoaPods
-      # removed every Customer.io pod (the migration guide's check), and the app still embeds both extensions.
+      # removed every Customer.io pod (the migration guide's check), and the app embeds all three extensions.
       - name: Check the upgrade kept the project, dropped the old pods and embeds its extensions
         if: matrix.upgrade-from
         env:
@@ -220,7 +220,7 @@ jobs:
             echo "::error::Podfile.lock still lists the Customer.io pods above"
             exit 1
           fi
-          for extension in NotificationService CIOLiveActivityWidget; do
+          for extension in NotificationService CIOLiveActivityWidget CIOPushCarouselExtension; do
             if [[ ! -d "$APP_PRODUCT_PATH/PlugIns/$extension.appex" ]]; then
               echo "::error::$extension.appex is not in $APP_PRODUCT_PATH/PlugIns"
               exit 1

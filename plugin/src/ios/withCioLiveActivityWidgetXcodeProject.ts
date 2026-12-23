@@ -27,6 +27,7 @@ import type {
 } from '../types/cio-types';
 import { logger } from '../utils/logger';
 import { getIosNativeFilesPath } from '../utils/plugin';
+import { addAppExtensionTarget, hasNativeTarget } from './appExtensionTarget';
 
 const PLIST_FILENAME = `${CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME}-Info.plist`;
 const WIDGET_BUNDLE_FILENAME = 'CIOLiveActivityWidgetBundle.swift';
@@ -59,10 +60,6 @@ const widgetGroupFiles = (
 
 // The Customer.io iOS SDK products the generated widget bundle imports.
 const WIDGET_SWIFT_PACKAGE_PRODUCTS = ['LiveActivities_Attributes', 'LiveActivities_Templates'];
-
-const TARGETED_DEVICE_FAMILY = `"1,2"`;
-// WidgetKit + SwiftUI + ActivityKit need Swift 5. The NSE target uses the same version so pods shared with the app resolve.
-const WIDGET_SWIFT_VERSION = '5.0';
 
 export type AddLiveActivityWidgetTargetOptions = {
   appleTeamId?: string;
@@ -101,8 +98,13 @@ export const withCioLiveActivityWidgetXcodeProject: ConfigPlugin<{
   buildOptions?: CustomerIOPluginLiveNotificationsOptions;
 }> = (configOuter, { props, liveNotifications, buildOptions }) => {
   return withXcodeProject(configOuter, async (config) => {
-    const { modRequest, ios, version: bundleShortVersion } = config;
-    const { appleTeamId } = props ?? {};
+    const { modRequest, ios } = config;
+    // The same order Expo uses for the app, whose version the extension's has to match.
+    const bundleShortVersion = ios?.version || config.version;
+    // Expo writes `ios.appleTeamId` to every target on each prebuild, but before this mod adds its own,
+    // so a new widget reaches it only on the next prebuild. Taking it first keeps the widget on the
+    // app's team from the start.
+    const appleTeamId = ios?.appleTeamId ?? props?.appleTeamId;
     // Fixed at the ActivityKit floor. Custom SwiftUI needing newer APIs uses availability
     // annotations (`if #available(iOS 17, *)`), which work fine at this deployment target.
     const iosDeploymentTarget = DEFAULT_LIVE_ACTIVITY_DEPLOYMENT_TARGET;
@@ -179,14 +181,10 @@ export const withCioLiveActivityDisableGuard: ConfigPlugin = (configOuter) => {
   });
 };
 
-/** node-xcode serializes newly added target names with quotes, but some projects parse without them. */
 export function hasLiveActivityWidgetTarget(
   xcodeProject: XcodeProject
 ): boolean {
-  return Boolean(
-    xcodeProject.pbxTargetByName(CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME) ??
-      xcodeProject.pbxTargetByName(`"${CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME}"`)
-  );
+  return hasNativeTarget(xcodeProject, CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME);
 }
 
 type AddLiveActivityWidgetInternalOptions = {
@@ -410,76 +408,15 @@ export function addLiveActivityWidgetToXcodeProject(
   } = options;
   const resourceFiles = assetCatalogFilename ? [assetCatalogFilename] : [];
 
-  // Create new PBXGroup for the widget files.
-  const widgetGroup = xcodeProject.addPbxGroup(
-    widgetGroupFiles(customSourceFilenames, resourceFiles),
-    CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME,
-    CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME
-  );
-
-  // Attach the group to the top-level (nameless/pathless) PBXGroup so it appears in Xcode.
-  const groups = xcodeProject.hash.project.objects.PBXGroup;
-  Object.keys(groups).forEach((key) => {
-    if (groups[key].name === undefined && groups[key].path === undefined) {
-      xcodeProject.addToPbxGroup(widgetGroup.uuid, key);
-    }
-  });
-
-  // WORK AROUND for xcodeProject.addTarget BUG (cordova-node-xcode): single-target projects lack
-  // these sections, which addTarget assumes exist.
-  const projObjects = xcodeProject.hash.project.objects;
-  projObjects.PBXTargetDependency = projObjects.PBXTargetDependency || {};
-  projObjects.PBXContainerItemProxy = projObjects.PBXContainerItemProxy || {};
-
-  // Bundle id must be prefixed by the host app's bundle id for an app extension.
-  const widgetTarget = xcodeProject.addTarget(
-    CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME,
-    'app_extension',
-    CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME,
-    `${bundleIdentifier}.${CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME}`
-  );
-
-  // Add build phases to the new target.
-  xcodeProject.addBuildPhase(
-    widgetSourceFiles(customSourceFilenames),
-    'PBXSourcesBuildPhase',
-    'Sources',
-    widgetTarget.uuid
-  );
-  xcodeProject.addBuildPhase(
+  addAppExtensionTarget(xcodeProject, {
+    targetName: CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME,
+    bundleIdentifier: `${bundleIdentifier}.${CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME}`,
+    appleTeamId,
+    iosDeploymentTarget: iosDeploymentTarget || DEFAULT_LIVE_ACTIVITY_DEPLOYMENT_TARGET,
+    groupFiles: widgetGroupFiles(customSourceFilenames, resourceFiles),
+    sourceFiles: widgetSourceFiles(customSourceFilenames),
     resourceFiles,
-    'PBXResourcesBuildPhase',
-    'Resources',
-    widgetTarget.uuid
-  );
-  xcodeProject.addBuildPhase(
-    [],
-    'PBXFrameworksBuildPhase',
-    'Frameworks',
-    widgetTarget.uuid
-  );
-
-  // Edit the deployment info of the target.
-  const configurations = xcodeProject.pbxXCBuildConfigurationSection();
-  for (const key in configurations) {
-    if (
-      typeof configurations[key].buildSettings !== 'undefined' &&
-      configurations[key].buildSettings.PRODUCT_NAME ===
-        `"${CIO_LIVE_ACTIVITY_WIDGET_TARGET_NAME}"`
-    ) {
-      const buildSettingsObj = configurations[key].buildSettings;
-      buildSettingsObj.DEVELOPMENT_TEAM = appleTeamId;
-      buildSettingsObj.IPHONEOS_DEPLOYMENT_TARGET =
-        iosDeploymentTarget || DEFAULT_LIVE_ACTIVITY_DEPLOYMENT_TARGET;
-      buildSettingsObj.TARGETED_DEVICE_FAMILY = TARGETED_DEVICE_FAMILY;
-      buildSettingsObj.CODE_SIGN_STYLE = 'Automatic';
-      buildSettingsObj.SWIFT_VERSION = WIDGET_SWIFT_VERSION;
-    }
-  }
-
-  // Stamp the development team on the widget target and the project's main target.
-  xcodeProject.addTargetAttribute('DevelopmentTeam', appleTeamId, widgetTarget);
-  xcodeProject.addTargetAttribute('DevelopmentTeam', appleTeamId);
+  });
 
   return xcodeProject;
 }

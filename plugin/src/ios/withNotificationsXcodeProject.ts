@@ -19,6 +19,12 @@ import { logger } from '../utils/logger';
 import { getIosNativeFilesPath } from '../utils/plugin';
 import { validateRichPushConfig, validateString } from '../utils/validation';
 import { FileManagement } from './../helpers/utils/fileManagement';
+import {
+  addAppExtensionTarget,
+  appGroupEntitlementsPlist,
+  EXTENSION_SWIFT_VERSION,
+  hasNativeTarget,
+} from './appExtensionTarget';
 import { isExpoVersion53OrHigher, isFcmPushProvider } from './utils';
 
 const PLIST_FILENAME = `${CIO_NOTIFICATION_TARGET_NAME}-Info.plist`;
@@ -39,12 +45,6 @@ const NSE_COMMON_FILES = [
   ENV_FILENAME,
 ];
 
-const TARGETED_DEVICE_FAMILY = `"1,2"`;
-// Matches the Swift version of the host app target, which comes from Expo's iOS template (5.0).
-// CocoaPods derives the version of a Swift pod without `swift_versions` from the targets that
-// integrate it, and fails `pod install` when the app and the NSE disagree. Update this if the
-// template changes. Kept a string so it is written as `5.0`, not `5`.
-const NSE_SWIFT_VERSION = '5.0';
 // What earlier plugin versions wrote to the NSE target. Only this exact value is migrated, so a
 // Swift version the user set themselves is never changed.
 const LEGACY_NSE_SWIFT_VERSION = '4.2';
@@ -80,8 +80,14 @@ export const withCioNotificationsXcodeProject: ConfigPlugin<
   CustomerIOPluginOptionsIOS
 > = (configOuter, props) => {
   return withXcodeProject(configOuter, async (config) => {
-    const { modRequest, ios, version: bundleShortVersion } = config;
-    const { appleTeamId, iosDeploymentTarget } = props;
+    const { modRequest, ios } = config;
+    // The same order Expo uses for the app, whose version the extension's has to match.
+    const bundleShortVersion = ios?.version || config.version;
+    const { iosDeploymentTarget } = props;
+    // Expo writes `ios.appleTeamId` to every target on each prebuild, but before this mod adds its own,
+    // so a new extension reaches it only on the next prebuild. Taking it first keeps the extension on the
+    // app's team from the start.
+    const appleTeamId = ios?.appleTeamId ?? props.appleTeamId;
 
     if (ios === undefined)
       throw new Error(
@@ -144,7 +150,7 @@ const unquote = (value: unknown): string => String(value).replace(/^"|"$/g, '');
 
 /**
  * Existing NotificationService targets keep the Swift version older plugin versions gave them,
- * because the target is only created once. Moves the legacy value to `NSE_SWIFT_VERSION` so
+ * because the target is only created once. Moves the legacy value to `EXTENSION_SWIFT_VERSION` so
  * incremental `expo prebuild` runs fix projects that already have the target.
  */
 export function migrateLegacyNseSwiftVersion(xcodeProject: XcodeProject): void {
@@ -156,20 +162,13 @@ export function migrateLegacyNseSwiftVersion(xcodeProject: XcodeProject): void {
       unquote(buildSettings.PRODUCT_NAME) === CIO_NOTIFICATION_TARGET_NAME &&
       unquote(buildSettings.SWIFT_VERSION) === LEGACY_NSE_SWIFT_VERSION
     ) {
-      buildSettings.SWIFT_VERSION = NSE_SWIFT_VERSION;
+      buildSettings.SWIFT_VERSION = EXTENSION_SWIFT_VERSION;
     }
   }
 }
 
-/**
- * The `xcode` library writes a new target's name quoted, and CocoaPods rewrites it unquoted, so a
- * project prebuilt again before `pod install` has the quoted form.
- */
 const hasNotificationServiceTarget = (xcodeProject: XcodeProject): boolean =>
-  Boolean(
-    xcodeProject.pbxTargetByName(CIO_NOTIFICATION_TARGET_NAME) ??
-      xcodeProject.pbxTargetByName(`"${CIO_NOTIFICATION_TARGET_NAME}"`)
-  );
+  hasNativeTarget(xcodeProject, CIO_NOTIFICATION_TARGET_NAME);
 
 /**
  * Mutates the parsed XcodeProject to register the rich-push NotificationService
@@ -206,71 +205,17 @@ export function addNotificationServiceExtensionToXcodeProject(
     ...(appGroupId ? [NSE_ENTITLEMENTS_FILENAME] : []),
   ];
 
-  // Create new PBXGroup for the extension
-  const extGroup = xcodeProject.addPbxGroup(
-    allGroupFiles,
-    CIO_NOTIFICATION_TARGET_NAME,
-    CIO_NOTIFICATION_TARGET_NAME,
-  );
-
-  // Add the new PBXGroup to the top level group. This makes the
-  // files / folder appear in the file explorer in Xcode.
-  const groups = xcodeProject.hash.project.objects.PBXGroup;
-  Object.keys(groups).forEach((key) => {
-    if (groups[key].name === undefined && groups[key].path === undefined) {
-      xcodeProject.addToPbxGroup(extGroup.uuid, key);
-    }
+  addAppExtensionTarget(xcodeProject, {
+    targetName: CIO_NOTIFICATION_TARGET_NAME,
+    bundleIdentifier: `${bundleIdentifier}.richpush`,
+    appleTeamId,
+    iosDeploymentTarget: iosDeploymentTarget || '15.1',
+    groupFiles: allGroupFiles,
+    sourceFiles: ['NotificationService.m', 'NotificationService.swift', 'Env.swift'],
+    buildSettings: appGroupId
+      ? { CODE_SIGN_ENTITLEMENTS: `${CIO_NOTIFICATION_TARGET_NAME}/${NSE_ENTITLEMENTS_FILENAME}` }
+      : {},
   });
-
-  // WORK AROUND for codeProject.addTarget BUG
-  // Xcode projects don't contain these if there is only one target
-  // An upstream fix should be made to the code referenced in this link:
-  //   - https://github.com/apache/cordova-node-xcode/blob/8b98cabc5978359db88dc9ff2d4c015cba40f150/lib/pbxProject.js#L860
-  const projObjects = xcodeProject.hash.project.objects;
-  projObjects.PBXTargetDependency = projObjects.PBXTargetDependency || {};
-  projObjects.PBXContainerItemProxy = projObjects.PBXContainerItemProxy || {};
-
-  // Add the NSE target. This also adds PBXTargetDependency and PBXContainerItemProxy.
-  const nseTarget = xcodeProject.addTarget(
-    CIO_NOTIFICATION_TARGET_NAME,
-    'app_extension',
-    CIO_NOTIFICATION_TARGET_NAME,
-    `${bundleIdentifier}.richpush`,
-  );
-
-  // Add build phases to the new target
-  xcodeProject.addBuildPhase(
-    ['NotificationService.m', 'NotificationService.swift', 'Env.swift'],
-    'PBXSourcesBuildPhase',
-    'Sources',
-    nseTarget.uuid,
-  );
-  xcodeProject.addBuildPhase([], 'PBXResourcesBuildPhase', 'Resources', nseTarget.uuid);
-  xcodeProject.addBuildPhase([], 'PBXFrameworksBuildPhase', 'Frameworks', nseTarget.uuid);
-
-  // Edit the Deployment info of the target
-  const configurations = xcodeProject.pbxXCBuildConfigurationSection();
-  for (const key in configurations) {
-    if (
-      typeof configurations[key].buildSettings !== 'undefined' &&
-      configurations[key].buildSettings.PRODUCT_NAME ===
-        `"${CIO_NOTIFICATION_TARGET_NAME}"`
-    ) {
-      const buildSettingsObj = configurations[key].buildSettings;
-      buildSettingsObj.DEVELOPMENT_TEAM = appleTeamId;
-      buildSettingsObj.IPHONEOS_DEPLOYMENT_TARGET = iosDeploymentTarget || '15.1';
-      buildSettingsObj.TARGETED_DEVICE_FAMILY = TARGETED_DEVICE_FAMILY;
-      buildSettingsObj.CODE_SIGN_STYLE = 'Automatic';
-      buildSettingsObj.SWIFT_VERSION = NSE_SWIFT_VERSION;
-      if (appGroupId) {
-        buildSettingsObj.CODE_SIGN_ENTITLEMENTS = `${CIO_NOTIFICATION_TARGET_NAME}/${NSE_ENTITLEMENTS_FILENAME}`;
-      }
-    }
-  }
-
-  // Add development team to the target & the main
-  xcodeProject.addTargetAttribute('DevelopmentTeam', appleTeamId, nseTarget);
-  xcodeProject.addTargetAttribute('DevelopmentTeam', appleTeamId);
 
   return xcodeProject;
 }
@@ -455,18 +400,10 @@ const addRichPushXcodeProj = async (
 
   // Write NSE entitlements file only when appGroupId is explicitly configured
   if (appGroupId) {
-    const nseEntitlementsContent = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>com.apple.security.application-groups</key>
-  <array>
-    <string>${appGroupId}</string>
-  </array>
-</dict>
-</plist>
-`;
-    FileManagement.writeFile(`${nsePath}/${NSE_ENTITLEMENTS_FILENAME}`, nseEntitlementsContent);
+    FileManagement.writeFile(
+      `${nsePath}/${NSE_ENTITLEMENTS_FILENAME}`,
+      appGroupEntitlementsPlist(appGroupId),
+    );
   }
 
   const getTargetFile = (filename: string) => `${nsePath}/${filename}`;
