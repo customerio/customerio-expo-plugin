@@ -76,6 +76,8 @@ jobs:
           EOF
           chmod +x "$stubs/xcodebuild" "$stubs/command" "$stubs/xcrun"
           # Ubuntu's lld package matches the default clang's LLVM version.
+          # Refresh the package index first: the image's copy goes stale.
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends lld
           echo "$stubs" >> "$GITHUB_PATH"
 
