@@ -64,7 +64,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "peerDependencies": {
-    "customerio-reactnative": "^8.0.0"
+    "customerio-reactnative": "^8.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

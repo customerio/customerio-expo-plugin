@@ -12,8 +12,9 @@ options, apart from `ios.useFrameworks` (below).
   customerio-reactnative 7.4.0 with plugin 4.6.0 ships customerio-ios 5.3.1.
   Prebuild stops with a message if an older customerio-reactnative is installed. Each plugin release
   names the customerio-reactnative versions it works with as its peer dependency. Plugin 5.0.0 works
-  with 8.0.0 only, and 5.0.1 and 5.0.2 with 8.0.x. From 5.0.3, the plugin works with every
-  customerio-reactnative 8 release (`^8.0.0`).
+  with 8.0.0 only, 5.0.1 and 5.0.2 with 8.0.x, and 5.0.3 to 5.1.0 with every customerio-reactnative 8
+  release (`^8.0.0`). From 5.1.1, the plugin needs customerio-reactnative 8.1.1 or a later 8 release
+  (`^8.1.1`), the first with an iOS SDK that sends queued events when the user leaves the app.
 - **No Customer.io pod is installed.** The plugin no longer writes pod lines. React Native's
   autolinking adds the customerio-reactnative pod, and that pod adds customerio-ios as a Swift package.
 - **Optional iOS modules and the push provider are Podfile switches.** The plugin writes this block at
