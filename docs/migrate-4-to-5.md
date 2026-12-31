@@ -10,11 +10,12 @@ options, apart from `ios.useFrameworks` (below).
 - **Needs customerio-reactnative 8.** CocoaPods' central repository (trunk) stops accepting
   new versions on December 2, 2026, so new customerio-ios versions can't be published there.
   customerio-reactnative 7.4.0 with plugin 4.6.0 ships customerio-ios 5.3.1.
-  Prebuild stops with a message if an older customerio-reactnative is installed. Each plugin release
-  names the customerio-reactnative versions it works with as its peer dependency. Plugin 5.0.0 works
+  An iOS prebuild stops with a message if an older customerio-reactnative is installed. Each plugin
+  release names the customerio-reactnative versions it works with as its peer dependency. Plugin 5.0.0 works
   with 8.0.0 only, 5.0.1 and 5.0.2 with 8.0.x, and 5.0.3 to 5.1.0 with every customerio-reactnative 8
-  release (`^8.0.0`). From 5.1.1, the plugin needs customerio-reactnative 8.1.1 or a later 8 release
-  (`^8.1.1`), the first with an iOS SDK that sends queued events when the user leaves the app.
+  release (`^8.0.0`). From the release after 5.1.0, the plugin needs customerio-reactnative 8.3.1 or a
+  later 8 release (`^8.3.1`), the first whose iOS and Android SDKs both send queued events after the
+  user leaves the app.
 - **No Customer.io pod is installed.** The plugin no longer writes pod lines. React Native's
   autolinking adds the customerio-reactnative pod, and that pod adds customerio-ios as a Swift package.
 - **Optional iOS modules and the push provider are Podfile switches.** The plugin writes this block at
@@ -175,7 +176,8 @@ that don't overlap.
 
 ## Troubleshooting
 
-- **`needs customerio-reactnative 8.0.0 or later`**: update customerio-reactnative, or keep plugin 4.x.
+- **`needs customerio-reactnative 8.3.1 or later`**: update customerio-reactnative, or go back to the
+  plugin version you had.
 - **`needs Expo SDK 53 or later`**: upgrade Expo to SDK 53 or later, then run prebuild again.
 - **`supports Expo's CocoaPods iOS build`**: the app config turns on Expo's Swift Package Manager preview
   (`experiments.swiftPackageManager`). The plugin passes your push provider and modules to

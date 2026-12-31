@@ -3,7 +3,7 @@ import { withDangerousMod } from '@expo/config-plugins';
 
 import {
   assertIOSSDKSupportsPushCarousels,
-  assertRNSDKUsesSwiftPackages,
+  assertSupportedRNSDK,
 } from '../utils/resolveRNSDK';
 
 /**
@@ -19,7 +19,7 @@ export const withRNSDKVersionCheck: ConfigPlugin<{ pushCarousel: boolean }> = (
   return withDangerousMod(config, [
     'ios',
     (modConfig) => {
-      assertRNSDKUsesSwiftPackages(modConfig.modRequest.projectRoot);
+      assertSupportedRNSDK(modConfig.modRequest.projectRoot);
       if (pushCarousel) {
         assertIOSSDKSupportsPushCarousels(modConfig.modRequest.projectRoot);
       }
