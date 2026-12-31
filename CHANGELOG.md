@@ -1,3 +1,9 @@
+## [5.1.1](https://github.com/customerio/customerio-expo-plugin/compare/5.1.0...5.1.1) (2026-12-31)
+
+### Bug Fixes
+
+* require customerio-reactnative 8.3.1 or later ([#481](https://github.com/customerio/customerio-expo-plugin/issues/481)) ([0b715fa](https://github.com/customerio/customerio-expo-plugin/commit/0b715fa60cdd8895511983804a32cfd056ac149e))
+
 ## [5.1.0](https://github.com/customerio/customerio-expo-plugin/compare/5.0.4...5.1.0) (2026-12-23)
 
 ### Features
