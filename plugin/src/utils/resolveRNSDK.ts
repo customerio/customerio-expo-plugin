@@ -69,22 +69,21 @@ export function tryReadRNSDKVersion(fromDir: string): string | null {
   return resolved ? readVersion(resolved.packageJsonPath) : null;
 }
 
-// First customerio-reactnative version whose podspec gets the Customer.io iOS SDK from its Swift
-// package (through React Native's `spm_dependency`) instead of from CocoaPods pods.
-export const MIN_RN_SDK_VERSION_FOR_SWIFT_PACKAGES = '8.0.0';
+// Oldest customerio-reactnative version in this plugin's peer dependency range.
+export const MIN_RN_SDK_VERSION = '8.3.1';
 
-// Stops prebuild when an older customerio-reactnative is installed. This plugin no longer writes the
-// pod lines that version needs, and it links the extensions to the iOS SDK's Swift package, so the
+// Stops prebuild when an older customerio-reactnative is installed, which pnpm, yarn and
+// `npm --legacy-peer-deps` allow. Before 8.0.0 the app wouldn't even work: this plugin no longer writes
+// the pod lines those versions need, and it links the extensions to the iOS SDK's Swift package, so the
 // app would either miss the modules it imports or carry two copies of the SDK. An unreadable version
 // is let through: `pod install` still reports what it can't find.
-export function assertRNSDKUsesSwiftPackages(fromDir: string): void {
+export function assertSupportedRNSDK(fromDir: string): void {
   const installed = tryReadRNSDKVersion(fromDir);
   const coerced = installed ? semver.coerce(installed) : null;
-  if (installed && coerced && semver.lt(coerced, MIN_RN_SDK_VERSION_FOR_SWIFT_PACKAGES)) {
+  if (installed && coerced && semver.lt(coerced, MIN_RN_SDK_VERSION)) {
     throw new Error(
-      `This version of customerio-expo-plugin needs ${RN_SDK_PACKAGE} ${MIN_RN_SDK_VERSION_FOR_SWIFT_PACKAGES} or later, ` +
-        `but ${installed} is installed. From ${MIN_RN_SDK_VERSION_FOR_SWIFT_PACKAGES}, the Customer.io iOS SDK comes from its ` +
-        `Swift package instead of CocoaPods pods. Update ${RN_SDK_PACKAGE}, or keep customerio-expo-plugin 4.x.`
+      `This version of customerio-expo-plugin needs ${RN_SDK_PACKAGE} ${MIN_RN_SDK_VERSION} or later, ` +
+        `but ${installed} is installed. Update ${RN_SDK_PACKAGE}, or go back to the customerio-expo-plugin version you had.`
     );
   }
 }

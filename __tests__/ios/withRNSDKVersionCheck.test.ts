@@ -25,29 +25,29 @@ const runCheck = (projectRoot: string, options = { pushCarousel: false }) =>
 
 describe('customerio-reactnative version check', () => {
   // Dangerous mods run before the Xcode project and Podfile mods, which write files.
-  it('stops an iOS prebuild in the dangerous mods when customerio-reactnative is older than 8.0.0', async () => {
-    await expect(runCheck(projectWithSDK('7.4.0'))).rejects.toThrow(
-      'needs customerio-reactnative 8.0.0 or later, but 7.4.0 is installed'
+  it('stops an iOS prebuild in the dangerous mods when customerio-reactnative is older than the plugin needs', async () => {
+    await expect(runCheck(projectWithSDK('8.3.0'))).rejects.toThrow(
+      'needs customerio-reactnative 8.3.1 or later, but 8.3.0 is installed'
     );
   });
 
-  it('lets customerio-reactnative 8 through', async () => {
-    await expect(runCheck(projectWithSDK('8.0.0'))).resolves.toBeDefined();
+  it('lets a supported customerio-reactnative through', async () => {
+    await expect(runCheck(projectWithSDK('8.3.1'))).resolves.toBeDefined();
   });
 });
 
 describe('push carousel iOS SDK check', () => {
   it('stops an iOS prebuild with carousels on when customerio-reactnative uses an iOS SDK without them', async () => {
-    await expect(runCheck(projectWithSDK('8.2.0', '5.6.2'), { pushCarousel: true })).rejects.toThrow(
-      'Push carousels need the Customer.io iOS SDK 5.7.0 or later, but customerio-reactnative 8.2.0 uses 5.6.2'
+    await expect(runCheck(projectWithSDK('8.3.1', '5.6.2'), { pushCarousel: true })).rejects.toThrow(
+      'Push carousels need the Customer.io iOS SDK 5.7.0 or later, but customerio-reactnative 8.3.1 uses 5.6.2'
     );
   });
 
   it('lets carousels through from iOS SDK 5.7.0', async () => {
-    await expect(runCheck(projectWithSDK('8.2.0', '5.7.0'), { pushCarousel: true })).resolves.toBeDefined();
+    await expect(runCheck(projectWithSDK('8.3.1', '5.7.0'), { pushCarousel: true })).resolves.toBeDefined();
   });
 
   it('lets an app without carousels through on an older iOS SDK', async () => {
-    await expect(runCheck(projectWithSDK('8.2.0', '5.5.0'), { pushCarousel: false })).resolves.toBeDefined();
+    await expect(runCheck(projectWithSDK('8.3.1', '5.5.0'), { pushCarousel: false })).resolves.toBeDefined();
   });
 });

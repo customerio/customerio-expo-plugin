@@ -1,8 +1,11 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import * as semver from 'semver';
+import { peerDependencies } from '../../package.json';
 import {
-  assertRNSDKUsesSwiftPackages,
+  assertSupportedRNSDK,
+  MIN_RN_SDK_VERSION,
   readCustomerIOiOSVersion,
 } from '../../plugin/src/utils/resolveRNSDK';
 
@@ -23,23 +26,27 @@ const projectWith = (pkg: Record<string, unknown> | null): string => {
   return root;
 };
 
-describe('assertRNSDKUsesSwiftPackages', () => {
-  it.each(['8.0.0', '8.1.2', '8.0.0-beta.1', '9.0.0'])('accepts customerio-reactnative %s', (version) => {
-    expect(() => assertRNSDKUsesSwiftPackages(projectWith({ version }))).not.toThrow();
+describe('assertSupportedRNSDK', () => {
+  it('needs the oldest version the peer dependency allows', () => {
+    expect(semver.minVersion(peerDependencies['customerio-reactnative'])?.version).toBe(MIN_RN_SDK_VERSION);
   });
 
-  it.each(['7.4.0', '7.1.0', '6.9.0'])(
+  it.each(['8.3.1', '8.4.0', '8.3.1-beta.1', '9.0.0'])('accepts customerio-reactnative %s', (version) => {
+    expect(() => assertSupportedRNSDK(projectWith({ version }))).not.toThrow();
+  });
+
+  it.each(['8.3.0', '8.0.0', '7.4.0'])(
     'stops prebuild with customerio-reactnative %s and says what to do',
     (version) => {
-      expect(() => assertRNSDKUsesSwiftPackages(projectWith({ version }))).toThrow(
-        `needs customerio-reactnative 8.0.0 or later, but ${version} is installed`
+      expect(() => assertSupportedRNSDK(projectWith({ version }))).toThrow(
+        `needs customerio-reactnative 8.3.1 or later, but ${version} is installed`
       );
     }
   );
 
   it('lets an unreadable version through for pod install to report', () => {
-    expect(() => assertRNSDKUsesSwiftPackages(projectWith(null))).not.toThrow();
-    expect(() => assertRNSDKUsesSwiftPackages(projectWith({ version: 42 }))).not.toThrow();
+    expect(() => assertSupportedRNSDK(projectWith(null))).not.toThrow();
+    expect(() => assertSupportedRNSDK(projectWith({ version: 42 }))).not.toThrow();
   });
 });
 
